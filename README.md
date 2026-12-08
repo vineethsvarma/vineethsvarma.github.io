@@ -8,7 +8,7 @@ Plain HTML/CSS/JS, with no build step: edit a file, commit, and GitHub Pages rep
 |---|---|
 | Home (bio, research themes, contact) | `index.html` |
 | Publications | `publications.html` + `js/publications.js` |
-| Simulators | `simulators.html`, simulators themselves in `simulators/` |
+| Code & simulators | `simulators.html` (code/projects cards on top, then simulators and games); simulators themselves in `simulators/` |
 | Team (students & collaborators) | `team.html` |
 | Gallery (captions are in the file) | `gallery.html`, photos in `assets/img/gallery/` |
 | Beyond research | `personal.html` |
