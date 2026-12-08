@@ -32,3 +32,9 @@ curl -s "https://api.archives-ouvertes.fr/search/?q=authIdHal_s:vs-varma&rows=10
 1. Put the self-contained HTML file in `simulators/`.
 2. Add a screenshot (about 960×600) to `assets/img/`.
 3. Copy one of the `<article class="card sim-card">` blocks in `simulators.html` and adapt it.
+
+## Files that must stay
+
+- `google10eb3d4e827587c8.html`: Google Search Console verification. **Do not delete or edit it**: Google re-checks it periodically, and removing it loses the verification.
+- `.nojekyll`: tells GitHub Pages to serve the files as they are.
+- `sitemap.xml`, `robots.txt`: help search engines find the pages. Add new pages to `sitemap.xml`.
