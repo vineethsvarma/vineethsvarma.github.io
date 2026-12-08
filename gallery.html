@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gallery · Vineeth S. Varma</title>
+<meta name="description" content="Photos of Vineeth S. Varma at conferences, with the team, and travelling.">
+<meta property="og:title" content="Gallery · Vineeth S. Varma">
+<meta property="og:description" content="Photos of Vineeth S. Varma at conferences, with the team, and travelling.">
+<meta property="og:type" content="website">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html">Vineeth S. Varma</a>
+    <nav class="nav" aria-label="Main"><a href="index.html">Home</a><a href="publications.html">Publications</a><a href="simulators.html">Simulators</a><a href="team.html">Team</a><a href="gallery.html" aria-current="page">Gallery</a><a href="personal.html">Beyond research</a></nav>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+
+<h1>Gallery</h1>
+<p class="lede">Conferences, the team, and travels. Click a photo to enlarge it.</p>
+<h2>At work</h2>
+<div class="gallery">
+  <figure><a href="assets/img/gallery/ifac-2026-talk.jpg" data-lightbox><img src="assets/img/gallery/ifac-2026-talk-thumb.jpg" alt="" loading="lazy"></a><figcaption>Presenting <em>Predictive Event-Triggered Control for String-Stable Platooning</em> at the 23rd IFAC World Congress, Busan, 2026</figcaption></figure>
+  <figure><a href="assets/img/gallery/hike-team.jpg" data-lightbox><img src="assets/img/gallery/hike-team-thumb.jpg" alt="" loading="lazy"></a><figcaption>Hiking with the team</figcaption></figure>
+  <figure><a href="assets/img/gallery/iceland-walk.jpg" data-lightbox><img src="assets/img/gallery/iceland-walk-thumb.jpg" alt="" loading="lazy"></a><figcaption>With colleagues in Iceland</figcaption></figure>
+</div>
+<h2>Travels &amp; hikes</h2>
+<div class="gallery">
+  <figure><a href="assets/img/gallery/hike-wave.jpg" data-lightbox><img src="assets/img/gallery/hike-wave-thumb.jpg" alt="" loading="lazy"></a><figcaption>On the trail</figcaption></figure>
+  <figure><a href="assets/img/gallery/new-york.jpg" data-lightbox><img src="assets/img/gallery/new-york-thumb.jpg" alt="" loading="lazy"></a><figcaption>Standing on glass above Manhattan, New York, 2025</figcaption></figure>
+  <figure><a href="assets/img/gallery/rio.jpg" data-lightbox><img src="assets/img/gallery/rio-thumb.jpg" alt="" loading="lazy"></a><figcaption>Christ the Redeemer, Rio de Janeiro</figcaption></figure>
+  <figure><a href="assets/img/gallery/riot-games.jpg" data-lightbox><img src="assets/img/gallery/riot-games-thumb.jpg" alt="" loading="lazy"></a><figcaption>At Riot Games: a must for a League of Legends player</figcaption></figure>
+  <figure><a href="assets/img/gallery/korea-night.jpg" data-lightbox><img src="assets/img/gallery/korea-night-thumb.jpg" alt="" loading="lazy"></a><figcaption>Korea by night</figcaption></figure>
+  <figure><a href="assets/img/gallery/garden-buddha.jpg" data-lightbox><img src="assets/img/gallery/garden-buddha-thumb.jpg" alt="" loading="lazy"></a><figcaption>A quiet garden</figcaption></figure>
+  <figure><a href="assets/img/gallery/miami.jpg" data-lightbox><img src="assets/img/gallery/miami-thumb.jpg" alt="" loading="lazy"></a><figcaption>Miami</figcaption></figure>
+</div>
+
+<dialog id="lightbox" aria-label="Photo viewer">
+  <button class="lb-close" aria-label="Close">×</button>
+  <button class="lb-prev" aria-label="Previous photo">‹</button>
+  <figure><img alt=""><figcaption></figcaption></figure>
+  <button class="lb-next" aria-label="Next photo">›</button>
+</dialog>
+
+  </div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>© <span id="yr">2026</span> Vineeth S. Varma · CNRS, CRAN, Université de Lorraine</span>
+    <span><a href="https://hal.science/search/index/q/*/authIdHal_s/vs-varma">HAL</a> · <a href="https://scholar.google.fr/citations?user=I42FdXUAAAAJ&amp;hl=en">Scholar</a> · <a href="https://orcid.org/0000-0001-8762-2790">ORCID</a></span>
+  </div>
+</footer>
+<script>document.getElementById("yr").textContent = new Date().getFullYear();</script>
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll("[data-lightbox]"));
+  var dlg = document.getElementById("lightbox"), img = dlg.querySelector("img"), cap = dlg.querySelector("figcaption"), cur = 0;
+  function show(i) {
+    cur = (i + links.length) % links.length;
+    img.src = links[cur].href;
+    cap.innerHTML = links[cur].parentNode.querySelector("figcaption").innerHTML;
+  }
+  links.forEach(function (a, i) { a.addEventListener("click", function (e) { e.preventDefault(); show(i); dlg.showModal(); }); });
+  dlg.querySelector(".lb-close").onclick = function () { dlg.close(); };
+  dlg.querySelector(".lb-prev").onclick = function () { show(cur - 1); };
+  dlg.querySelector(".lb-next").onclick = function () { show(cur + 1); };
+  dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
+  document.addEventListener("keydown", function (e) {
+    if (!dlg.open) return;
+    if (e.key === "ArrowLeft") show(cur - 1);
+    if (e.key === "ArrowRight") show(cur + 1);
+  });
+})();
+</script>
+</body>
+</html>
