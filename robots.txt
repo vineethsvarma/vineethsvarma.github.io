@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://vineethsvarma.github.io/sitemap.xml
