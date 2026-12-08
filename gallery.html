@@ -29,18 +29,18 @@
 <h2>At work</h2>
 <div class="gallery">
   <figure><a href="assets/img/gallery/ifac-2026-talk.jpg" data-lightbox><img src="assets/img/gallery/ifac-2026-talk-thumb.jpg" alt="" loading="lazy"></a><figcaption>Presenting <em>Predictive Event-Triggered Control for String-Stable Platooning</em> at the 23rd IFAC World Congress, Busan, 2026</figcaption></figure>
-  <figure><a href="assets/img/gallery/hike-team.jpg" data-lightbox><img src="assets/img/gallery/hike-team-thumb.jpg" alt="" loading="lazy"></a><figcaption>Hiking with the team</figcaption></figure>
-  <figure><a href="assets/img/gallery/iceland-walk.jpg" data-lightbox><img src="assets/img/gallery/iceland-walk-thumb.jpg" alt="" loading="lazy"></a><figcaption>With colleagues in Iceland</figcaption></figure>
+  <figure><a href="assets/img/gallery/iceland-walk.jpg" data-lightbox><img src="assets/img/gallery/iceland-walk-thumb.jpg" alt="" loading="lazy"></a><figcaption>NOLCOS 2025, Iceland</figcaption></figure>
+  <figure><a href="assets/img/gallery/rio.jpg" data-lightbox><img src="assets/img/gallery/rio-thumb.jpg" alt="" loading="lazy"></a><figcaption>CDC 2025, Rio de Janeiro</figcaption></figure>
+  <figure><a href="assets/img/gallery/korea-night.jpg" data-lightbox><img src="assets/img/gallery/korea-night-thumb.jpg" alt="" loading="lazy"></a><figcaption>IFAC World Congress 2026, Korea</figcaption></figure>
+  <figure><a href="assets/img/gallery/hike-team.jpg" data-lightbox><img src="assets/img/gallery/hike-team-thumb.jpg" alt="" loading="lazy"></a></figure>
 </div>
 <h2>Travels &amp; hikes</h2>
 <div class="gallery">
-  <figure><a href="assets/img/gallery/hike-wave.jpg" data-lightbox><img src="assets/img/gallery/hike-wave-thumb.jpg" alt="" loading="lazy"></a><figcaption>On the trail</figcaption></figure>
-  <figure><a href="assets/img/gallery/new-york.jpg" data-lightbox><img src="assets/img/gallery/new-york-thumb.jpg" alt="" loading="lazy"></a><figcaption>Standing on glass above Manhattan, New York, 2025</figcaption></figure>
-  <figure><a href="assets/img/gallery/rio.jpg" data-lightbox><img src="assets/img/gallery/rio-thumb.jpg" alt="" loading="lazy"></a><figcaption>Christ the Redeemer, Rio de Janeiro</figcaption></figure>
-  <figure><a href="assets/img/gallery/riot-games.jpg" data-lightbox><img src="assets/img/gallery/riot-games-thumb.jpg" alt="" loading="lazy"></a><figcaption>At Riot Games: a must for a League of Legends player</figcaption></figure>
-  <figure><a href="assets/img/gallery/korea-night.jpg" data-lightbox><img src="assets/img/gallery/korea-night-thumb.jpg" alt="" loading="lazy"></a><figcaption>Korea by night</figcaption></figure>
-  <figure><a href="assets/img/gallery/garden-buddha.jpg" data-lightbox><img src="assets/img/gallery/garden-buddha-thumb.jpg" alt="" loading="lazy"></a><figcaption>A quiet garden</figcaption></figure>
-  <figure><a href="assets/img/gallery/miami.jpg" data-lightbox><img src="assets/img/gallery/miami-thumb.jpg" alt="" loading="lazy"></a><figcaption>Miami</figcaption></figure>
+  <figure><a href="assets/img/gallery/hike-wave.jpg" data-lightbox><img src="assets/img/gallery/hike-wave-thumb.jpg" alt="" loading="lazy"></a></figure>
+  <figure><a href="assets/img/gallery/new-york.jpg" data-lightbox><img src="assets/img/gallery/new-york-thumb.jpg" alt="" loading="lazy"></a></figure>
+  <figure><a href="assets/img/gallery/riot-games.jpg" data-lightbox><img src="assets/img/gallery/riot-games-thumb.jpg" alt="" loading="lazy"></a></figure>
+  <figure><a href="assets/img/gallery/garden-buddha.jpg" data-lightbox><img src="assets/img/gallery/garden-buddha-thumb.jpg" alt="" loading="lazy"></a></figure>
+  <figure><a href="assets/img/gallery/miami.jpg" data-lightbox><img src="assets/img/gallery/miami-thumb.jpg" alt="" loading="lazy"></a></figure>
 </div>
 
 <dialog id="lightbox" aria-label="Photo viewer">
@@ -66,7 +66,8 @@
   function show(i) {
     cur = (i + links.length) % links.length;
     img.src = links[cur].href;
-    cap.innerHTML = links[cur].parentNode.querySelector("figcaption").innerHTML;
+    var fc = links[cur].parentNode.querySelector("figcaption");
+    cap.innerHTML = fc ? fc.innerHTML : "";
   }
   links.forEach(function (a, i) { a.addEventListener("click", function (e) { e.preventDefault(); show(i); dlg.showModal(); }); });
   dlg.querySelector(".lb-close").onclick = function () { dlg.close(); };
