@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulators · Vineeth S. Varma</title>
+<meta name="description" content="Interactive browser simulators of multi-agent systems, opinion dynamics and distributed control by Vineeth S. Varma.">
+<meta property="og:title" content="Simulators · Vineeth S. Varma">
+<meta property="og:description" content="Interactive browser simulators of multi-agent systems, opinion dynamics and distributed control by Vineeth S. Varma.">
+<meta property="og:type" content="website">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html">Vineeth S. Varma</a>
+    <nav class="nav" aria-label="Main"><a href="index.html">Home</a><a href="publications.html">Publications</a><a href="simulators.html" aria-current="page">Simulators</a><a href="team.html">Students & collaborators</a><a href="personal.html">Beyond research</a></nav>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+
+<h1>Simulators</h1>
+<p class="lede">Interactive simulators of the models I work on. They run entirely in your browser, with nothing to install, and are meant both for building intuition and for teaching.</p>
+
+<div class="grid cols-3">
+  <article class="card sim-card">
+    <a class="thumb" href="simulators/repulsion.html"><img src="assets/img/sim-repulsion.jpg" alt="Screenshot of the Repulsion on a sphere or flat regions simulator" loading="lazy"></a>
+    <div class="body">
+      <h3><a href="simulators/repulsion.html">Repulsion on a sphere or flat regions</a></h3>
+      <div class="tags"><span>Multi-agent systems</span><span>Coverage</span><span>3D</span></div>
+      <p>Agents live on the unit sphere or on a flat region and push each other apart. Choose how many there are, how they repel and where they start, then watch whether they spread evenly or crowd together.</p>
+      <div class="cta"><a class="btn primary" href="simulators/repulsion.html">Open simulator</a><a class="btn" href="simulators/repulsion.html" target="_blank" rel="noopener">New tab ↗</a></div>
+    </div>
+  </article>
+  <article class="card sim-card">
+    <a class="thumb" href="simulators/graph-cutting.html"><img src="assets/img/sim-graph-cutting.jpg" alt="Screenshot of the Steering opinions by cutting links simulator" loading="lazy"></a>
+    <div class="body">
+      <h3><a href="simulators/graph-cutting.html">Steering opinions by cutting links</a></h3>
+      <div class="tags"><span>Opinion dynamics</span><span>Network control</span></div>
+      <p>Each agent holds an opinion +1, 0 or −1 and updates it from its own opinion, weighted by its self-confidence λ, and its neighbours'. The controller cannot change opinions, only remove links, and steers the network to consensus on +1.</p>
+      <div class="cta"><a class="btn primary" href="simulators/graph-cutting.html">Open simulator</a><a class="btn" href="simulators/graph-cutting.html" target="_blank" rel="noopener">New tab ↗</a></div>
+    </div>
+  </article>
+  <article class="card sim-card">
+    <a class="thumb" href="simulators/control-allocation.html"><img src="assets/img/sim-control-allocation.jpg" alt="Screenshot of the Distributed control allocation simulator" loading="lazy"></a>
+    <div class="body">
+      <h3><a href="simulators/control-allocation.html">Distributed control allocation</a></h3>
+      <div class="tags"><span>Distributed optimization</span><span>Game theory</span><span>Control</span></div>
+      <p>Closed-loop comparison of round-robin and parallel-gradient reallocation against primal–dual methods. Set the plant, the actuator matrix and each actuator's cost, then run the simulations.</p>
+      <div class="cta"><a class="btn primary" href="simulators/control-allocation.html">Open simulator</a><a class="btn" href="simulators/control-allocation.html" target="_blank" rel="noopener">New tab ↗</a></div>
+    </div>
+  </article>
+</div>
+
+<h2>Games: VIN or LOSE</h2>
+<p class="lede">I also develop small games under the name <em>VIN or LOSE games</em>.</p>
+<div class="grid cols-3">
+  <article class="card sim-card">
+    <a class="thumb" href="https://darthpsykoz.github.io/Roller-coaster-racer/"><img src="assets/img/vin-or-lose.jpg" alt="VIN or LOSE games logo" loading="lazy" style="object-position:center"></a>
+    <div class="body">
+      <h3><a href="https://darthpsykoz.github.io/Roller-coaster-racer/">Roller coaster racer</a></h3>
+      <div class="tags"><span>Game</span></div>
+      <p>Play it directly in your browser.</p>
+      <div class="cta"><a class="btn primary" href="https://darthpsykoz.github.io/Roller-coaster-racer/">Play</a></div>
+    </div>
+  </article>
+</div>
+
+  </div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>© <span id="yr">2026</span> Vineeth S. Varma · CNRS, CRAN, Université de Lorraine</span>
+    <span><a href="https://hal.science/search/index/q/*/authIdHal_s/vs-varma">HAL</a> · <a href="https://scholar.google.fr/citations?user=I42FdXUAAAAJ&amp;hl=en">Scholar</a> · <a href="https://orcid.org/0000-0001-8762-2790">ORCID</a></span>
+  </div>
+</footer>
+<script>document.getElementById("yr").textContent = new Date().getFullYear();</script>
+</body>
+</html>

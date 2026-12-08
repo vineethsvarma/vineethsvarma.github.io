@@ -1,0 +1,2272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Distributed control allocation simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #EDF0F2;
+  --surface: #FFFFFF;
+  --surface-2: #F5F7F8;
+  --ink: #17202A;
+  --ink-2: #47525D;
+  --ink-3: #75808B;
+  --rule: #D4DADF;
+  --rule-strong: #A9B2BA;
+  --accent: #0A6AAF;
+  --accent-ink: #FFFFFF;
+  --accent-soft: rgba(10, 106, 175, 0.10);
+  --hull: #0072BD;
+  --dotgrid: rgba(23, 32, 42, 0.09);
+  --s-rr-warm: #0072BD;
+  --s-rr-cold: #1D3557;
+  --s-pg-warm: #2E8B57;
+  --s-pg-cold: #7E2F8E;
+  --s-pd-warm: #D95319;
+  --s-pd-cold: #A97C00;
+  --s-central: #6E7881;
+  --ok: #2B7A4B;
+  --warn: #A35F00;
+  --bad: #B3261E;
+  --serif: 'STIX Two Text', 'Cambria', 'Georgia', 'Times New Roman', serif;
+  --sans: 'Instrument Sans', 'Segoe UI', 'Helvetica Neue', Arial, system-ui, sans-serif;
+  --barH: 60px;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark;
+    --bg: #0F1419; --surface: #161C22; --surface-2: #1B2229;
+    --ink: #E3E8EC; --ink-2: #AEB8C1; --ink-3: #808B95;
+    --rule: #29323B; --rule-strong: #46525D;
+    --accent: #4FA3E0; --accent-ink: #08131D; --accent-soft: rgba(79, 163, 224, 0.14);
+    --hull: #4FA3E0; --dotgrid: rgba(227, 232, 236, 0.07);
+    --s-rr-warm: #4FA3E0; --s-rr-cold: #A7C2E6; --s-pg-warm: #4CC38A; --s-pg-cold: #C08BD6; --s-pd-warm: #F07A3A; --s-pd-cold: #E3B341; --s-central: #8E98A2;
+    --ok: #5DBE8A; --warn: #E3A441; --bad: #F2837A; }
+}
+:root[data-theme="dark"] { color-scheme: dark;
+    --bg: #0F1419; --surface: #161C22; --surface-2: #1B2229;
+    --ink: #E3E8EC; --ink-2: #AEB8C1; --ink-3: #808B95;
+    --rule: #29323B; --rule-strong: #46525D;
+    --accent: #4FA3E0; --accent-ink: #08131D; --accent-soft: rgba(79, 163, 224, 0.14);
+    --hull: #4FA3E0; --dotgrid: rgba(227, 232, 236, 0.07);
+    --s-rr-warm: #4FA3E0; --s-rr-cold: #A7C2E6; --s-pg-warm: #4CC38A; --s-pg-cold: #C08BD6; --s-pd-warm: #F07A3A; --s-pd-cold: #E3B341; --s-central: #8E98A2;
+    --ok: #5DBE8A; --warn: #E3A441; --bad: #F2837A; }
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + var(--barH) + 12px); }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: var(--sans); font-size: 15px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
+}
+body::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px);
+  z-index: 10; background: var(--surface);
+}
+sub, sup { font-size: 0.72em; line-height: 0; }
+.m { font-family: var(--serif); font-style: italic; font-size: 1.06em; }
+.mu { font-family: var(--serif); font-size: 1.06em; }
+
+/* ---------- top bar ---------- */
+.bar {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 9;
+  min-height: var(--barH);
+  display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+  padding: 8px 22px; background: var(--surface); border-bottom: 1px solid var(--rule);
+}
+.brand { display: flex; align-items: baseline; gap: 14px; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; }
+.brand h1 { font-family: var(--serif); font-weight: 600; font-size: 21px; letter-spacing: -0.005em; margin: 0; white-space: nowrap; }
+.brand p { margin: 0; color: var(--ink-3); font-size: 13.5px; }
+.preset { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink-2); }
+.preset select { max-width: 320px; }
+.runbox { display: flex; align-items: center; gap: 12px; }
+.progress { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); min-width: 170px; }
+.progress .track { width: 110px; height: 4px; background: var(--rule); border-radius: 2px; overflow: hidden; }
+.progress .fill { height: 100%; width: 0; background: var(--accent); }
+
+/* ---------- controls ---------- */
+button, select, input, textarea { font: inherit; color: inherit; }
+.btn {
+  appearance: none; border: 1px solid var(--rule-strong); background: var(--surface); color: var(--ink);
+  border-radius: 5px; padding: 7px 14px; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.btn:hover { border-color: var(--ink-3); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.small { padding: 4px 10px; font-size: 13px; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select, input[type=number], input[type=text], textarea {
+  background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 4px; padding: 5px 8px; font-size: 14px; min-width: 0;
+}
+textarea { font-family: var(--serif); font-size: 15px; resize: vertical; width: 100%; line-height: 1.45; }
+input.bad { border-color: var(--bad); }
+.seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 5px; overflow: hidden; }
+.seg button { appearance: none; border: 0; background: var(--surface); padding: 5px 11px; font-size: 13px; cursor: pointer; color: var(--ink-2); }
+.seg button + button { border-left: 1px solid var(--rule-strong); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+/* ---------- layout ---------- */
+.layout { display: grid; grid-template-columns: minmax(300px, 350px) minmax(0, 1fr); align-items: start; }
+aside.config {
+  position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--barH));
+  max-height: calc(100dvh - var(--barH) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto; background: var(--surface-2); border-right: 1px solid var(--rule);
+  padding: 6px 0 40px;
+}
+main { padding: 22px 28px 60px; min-width: 0; }
+@media (max-width: 640px) {
+  .bar { gap: 8px 10px; padding: 8px 14px; }
+  .brand { flex: 1 1 100%; }
+  .brand h1 { font-size: 18px; }
+  .preset { flex: 1 1 0; min-width: 0; }
+  .preset > span { display: none; }
+  .preset select { width: 100%; max-width: none; }
+  .progress { min-width: 0; }
+  .progress .track { width: 60px; }
+}
+@media (max-width: 980px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  aside.config { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--rule); }
+  main { padding: 18px 14px 50px; }
+  .brand p { display: none; }
+}
+
+/* ---------- sidebar sections ---------- */
+.sec { border-bottom: 1px solid var(--rule); }
+.sec > summary {
+  list-style: none; cursor: pointer; padding: 13px 20px 9px; display: flex; align-items: center; justify-content: space-between;
+  font-family: var(--serif); font-size: 17px; font-weight: 600;
+}
+.sec > summary::-webkit-details-marker { display: none; }
+.sec > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3); transform: rotate(45deg); margin-top: -4px; }
+.sec[open] > summary::after { transform: rotate(-135deg); margin-top: 3px; }
+.sec .body { padding: 2px 20px 16px; display: grid; gap: 9px; }
+.fld { display: grid; grid-template-columns: minmax(0, 1fr) 118px; gap: 10px; align-items: center; font-size: 13.5px; color: var(--ink-2); }
+.fld.col { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.fld.wide { grid-template-columns: minmax(0, 1fr) 160px; }
+.fld > select, .fld > input { width: 100%; }
+.unitwrap { position: relative; display: block; }
+.unitwrap input { width: 100%; padding-right: 44px; }
+.unitwrap .u { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--ink-3); pointer-events: none; max-width: 42px; overflow: hidden; white-space: nowrap; }
+.sub-h { font-size: 13px; font-weight: 600; color: var(--ink); margin: 6px 0 -2px; }
+.hint { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.45; }
+.err { margin: 0; font-size: 13px; color: var(--bad); }
+.chk { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 13.5px; color: var(--ink-2); cursor: pointer; }
+.chk input { margin: 3px 0 0; accent-color: var(--accent); }
+.swatch { display: inline-block; width: 20px; height: 0; border-top: 2.5px solid currentColor; vertical-align: middle; margin-right: 7px; }
+.swatch.dash { border-top-style: dashed; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* ---------- main sections ---------- */
+section { margin-bottom: 38px; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.sec-head h2 { font-family: var(--serif); font-weight: 600; font-size: 24px; margin: 0; letter-spacing: -0.005em; }
+.sec-head p { margin: 0; color: var(--ink-3); font-size: 13.5px; }
+.tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+
+.schematic {
+  background-color: var(--surface);
+  background-image: radial-gradient(var(--dotgrid) 1px, transparent 1.2px);
+  background-size: 20px 20px;
+  border: 1px solid var(--rule); border-radius: 6px; overflow-x: auto;
+}
+#graphSvg { display: block; width: 100%; min-width: 520px; height: auto; user-select: none; }
+#graphSvg .edge { stroke: var(--rule-strong); stroke-width: 2; }
+#graphSvg .hull { fill: var(--hull); stroke: var(--hull); opacity: 0.15; }
+#graphSvg .hull.inactive { opacity: 0.07; }
+#graphSvg .node { cursor: pointer; }
+#graphSvg .node circle.body { fill: var(--surface); stroke: var(--ink-2); stroke-width: 1.5; }
+#graphSvg .node.noncore circle.body { fill: var(--surface-2); stroke: var(--ink-3); stroke-dasharray: 3 3; }
+#graphSvg .node.ins circle.body { fill: var(--accent); stroke: var(--accent); }
+#graphSvg .node text.lab { font-family: var(--sans); font-size: 13px; font-weight: 600; fill: var(--ink); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+#graphSvg .node.noncore text.lab { fill: var(--ink-3); }
+#graphSvg .node.ins text.lab { fill: var(--accent-ink); }
+#graphSvg .node.pending circle.body { stroke: var(--s-pd-warm); stroke-width: 3; stroke-dasharray: none; }
+#graphSvg .node:focus-visible { outline: none; }
+#graphSvg .node:focus-visible circle.body { stroke: var(--s-pd-warm); stroke-width: 3; }
+#graphSvg .kdim { font-family: var(--serif); font-size: 12.5px; fill: var(--ink-3); text-anchor: middle; }
+#graphSvg .badge circle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.2; }
+#graphSvg .badge text { font-family: var(--sans); font-size: 10.5px; font-weight: 600; fill: var(--accent); text-anchor: middle; dominant-baseline: central; }
+#graphSvg .entry line { stroke: var(--ink); stroke-width: 1.6; }
+#graphSvg .entry path { fill: var(--ink); }
+#graphSvg .entry text { font-family: var(--serif); font-style: italic; font-size: 14px; fill: var(--ink); text-anchor: middle; }
+#graphSvg .entry.central line { stroke: var(--bad); stroke-dasharray: 4 3; }
+#graphSvg .entry.central path, #graphSvg .entry.central text { fill: var(--bad); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 10px 2px 0; font-size: 12.5px; color: var(--ink-3); }
+.legend > span { display: inline-flex; align-items: center; gap: 7px; }
+.lg-dot { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--ink-2); background: var(--surface); display: inline-block; }
+.lg-dot.ins { background: var(--accent); border-color: var(--accent); }
+.lg-dot.nc { border-style: dashed; border-color: var(--ink-3); background: var(--surface-2); }
+.lg-hull { width: 22px; height: 12px; border-radius: 6px; background: var(--hull); opacity: 0.25; display: inline-block; }
+
+.order-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 14px 0 6px; font-size: 13.5px; color: var(--ink-2); }
+.order-row input { width: 220px; font-family: var(--sans); }
+
+.verdict { list-style: none; padding: 0; margin: 10px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 6px 28px; }
+.verdict li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; font-size: 14px; line-height: 1.45; padding: 6px 0; border-top: 1px solid var(--rule); }
+.verdict .ic { font-weight: 700; text-align: center; }
+.verdict .ok .ic { color: var(--ok); }
+.verdict .bad .ic { color: var(--bad); }
+.verdict .warn .ic { color: var(--warn); }
+.verdict .info .ic { color: var(--ink-3); }
+.verdict small { display: block; color: var(--ink-3); font-size: 12.5px; }
+
+.note { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 8px 12px; font-size: 13.5px; margin: 0 0 14px; border-radius: 0 4px 4px 0; }
+.note.warn { background: rgba(163, 95, 0, 0.1); border-left-color: var(--warn); }
+.empty { border: 1px dashed var(--rule-strong); border-radius: 6px; padding: 26px; color: var(--ink-2); font-size: 14.5px; background: var(--surface); }
+.empty p { margin: 0 0 12px; max-width: 70ch; }
+
+.viewbar { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin: 0 0 14px; font-size: 13.5px; color: var(--ink-2); }
+.viewbar label { display: inline-flex; gap: 8px; align-items: center; }
+
+.tablewrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
+table.sum { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+table.sum th, table.sum td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--rule); vertical-align: top; white-space: nowrap; }
+table.sum th { font-weight: 600; color: var(--ink-2); font-size: 12.5px; line-height: 1.3; background: var(--surface-2); vertical-align: bottom; white-space: normal; min-width: 84px; }
+table.sum th:first-child, table.sum td:first-child { text-align: left; }
+table.sum tr:last-child td { border-bottom: 0; }
+table.sum td .sd { display: block; color: var(--ink-3); font-size: 12px; }
+table.sum td.name { font-weight: 500; color: var(--ink); min-width: 196px; }
+table.sum td.name .divg { display: block; color: var(--bad); font-size: 12px; font-weight: 400; }
+.foot { font-size: 12.5px; color: var(--ink-3); margin: 8px 2px 0; max-width: 110ch; line-height: 1.5; }
+
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 18px; }
+@media (max-width: 1180px) { .charts { grid-template-columns: minmax(0, 1fr); } }
+figure.chart { margin: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px 10px; min-width: 0; }
+figure.chart figcaption { font-size: 14px; font-weight: 600; margin-bottom: 2px; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+figure.chart figcaption small { font-weight: 400; color: var(--ink-3); font-size: 12.5px; }
+figure.chart .cap2 { font-size: 12.5px; color: var(--ink-3); margin: 0 0 6px; }
+.cbox { position: relative; height: 270px; }
+.cbox.tall { height: 330px; }
+.sweepctl { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: end; margin-bottom: 14px; font-size: 13.5px; color: var(--ink-2); }
+.sweepctl label { display: grid; gap: 4px; }
+.sweepctl input[type=text] { width: 260px; }
+.sweepctl input[type=number] { width: 90px; }
+.muted { color: var(--ink-3); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<a href="../simulators.html" style="position:fixed;left:12px;bottom:12px;z-index:2147483647;font:500 13px/1 system-ui,sans-serif;padding:8px 12px;border-radius:999px;background:rgba(20,30,45,.85);color:#fff;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25)">&larr; All simulators</a>
+<header class="bar">
+  <div class="brand">
+    <h1>Distributed control allocation</h1>
+    <p>Round-robin and parallel-gradient reallocation against primal–dual, in closed loop</p>
+  </div>
+  <label class="preset"><span>Scenario</span>
+    <select id="preset" aria-label="Load a scenario"></select>
+  </label>
+  <div class="runbox">
+    <div class="progress" id="progress" hidden><div class="track"><div class="fill" id="progFill"></div></div><span id="progText"></span></div>
+    <button id="runBtn" class="btn primary">Run simulations</button>
+  </div>
+</header>
+
+<div class="layout">
+<aside class="config" aria-label="Settings">
+  <details class="sec" open>
+    <summary>Plant and controller</summary>
+    <div class="body">
+      <label class="fld wide"><span>Model</span><select id="plantSel"></select></label>
+      <p class="hint" id="plantHint"></p>
+      <div id="plantParams" class="body" style="padding:0"></div>
+      <div id="customBox" class="body" style="padding:0" hidden>
+        <label class="fld col"><span>Actuator matrix <span class="m">B</span>, one row per generalized input</span><textarea id="customB" rows="3" spellcheck="false"></textarea></label>
+        <label class="fld col"><span>References, one per row of <span class="m">B</span></span><input type="text" id="customRefs"></label>
+        <p class="err" id="customErr" hidden></p>
+      </div>
+    </div>
+  </details>
+
+  <details class="sec" open>
+    <summary>Actuators and costs</summary>
+    <div class="body">
+      <label class="fld" id="nField"><span>Number of actuators <span class="m">n</span><sub>u</sub></span><input type="number" id="nInput" min="2" max="40" step="1"></label>
+      <label class="fld wide"><span id="costLabel">Weights <span class="m">q</span><sub>i</sub> in <span class="m">J</span><sub>i</sub> = <span class="m">q</span><sub>i</sub><span class="m">u</span><sub>i</sub>²</span>
+        <select id="costPreset">
+          <option value="symmetric">Symmetric (paper)</option>
+          <option value="uniform">Uniform</option>
+          <option value="ramp">Increasing</option>
+          <option value="random">Random</option>
+          <option value="custom">Custom</option>
+        </select></label>
+      <label class="fld col"><span>Weights, comma separated</span><input type="text" id="qInput"></label>
+    </div>
+  </details>
+
+  <details class="sec" open>
+    <summary>Communication graph</summary>
+    <div class="body">
+      <label class="fld wide"><span>Topology</span>
+        <select id="graphSel">
+          <option value="path">Path</option>
+          <option value="ring">Ring</option>
+          <option value="star">Star</option>
+          <option value="grid">Grid</option>
+          <option value="complete">Complete</option>
+          <option value="geometric">Random geometric</option>
+          <option value="erdos">Erdős–Rényi</option>
+          <option value="custom">Custom (edited)</option>
+        </select></label>
+      <div id="graphOpts" class="body" style="padding:0"></div>
+      <p class="hint">To add or remove links, switch the schematic to “Edit links” and click two agents.</p>
+    </div>
+  </details>
+
+  <details class="sec" open>
+    <summary>Allocators</summary>
+    <div class="body">
+      <label class="fld"><span>Iterations per sampling period <span class="m">K</span></span><input type="number" id="kInput" min="1" max="5000" step="1"></label>
+      <div class="sub-h">Compare</div>
+      <div id="stratChecks" class="body" style="padding:0;gap:6px"></div>
+      <label class="fld wide"><span>Actuator inputs at <span class="m">k</span> = 0</span>
+        <select id="u0Sel">
+          <option value="zero">Zero, as in the paper</option>
+          <option value="trim">Optimal steady-state allocation</option>
+        </select></label>
+      <label class="chk"><input type="checkbox" id="rrCont"><span>Carry the round-robin position over to the next sampling period. Algorithm 1 restarts it at the first agent of <span class="m">S</span>.</span></label>
+      <label class="fld"><span>Parallel-gradient step multiplier <span class="m">c</span></span><input type="number" id="gammaInput" min="0" step="any"></label>
+      <p class="hint" id="gammaHint"></p>
+      <label class="fld"><span>Primal–dual step <span class="m">α</span></span><input type="number" id="alphaInput" min="0" step="any"></label>
+      <div class="row"><button class="btn small" id="tuneBtn">Tune α</button><span class="hint" id="tuneMsg"></span></div>
+      <div class="sub-h">Where the demand <span class="m">v</span><sub>d</sub> enters</div>
+      <p class="hint">Only this agent knows the controller output. The round-robin method injects each change through it; primal–dual uses it as the local demand share.</p>
+      <div id="entryBox" class="body" style="padding:0"></div>
+    </div>
+  </details>
+
+  <details class="sec" open>
+    <summary>Initial conditions</summary>
+    <div class="body">
+      <label class="fld"><span>Initial conditions, including the nominal one</span><input type="number" id="mInput" min="1" max="500" step="1"></label>
+      <label class="fld"><span>Random seed</span><input type="number" id="seedInput" step="1"></label>
+      <div id="icParams" class="body" style="padding:0"></div>
+    </div>
+  </details>
+</aside>
+
+<main>
+  <section id="network">
+    <div class="sec-head">
+      <h2>Actuator network</h2>
+      <div class="tools">
+        <div class="seg" role="group" aria-label="Clicking an agent">
+          <button id="modeCore" aria-pressed="true">Choose core set</button>
+          <button id="modeEdges" aria-pressed="false">Edit links</button>
+        </div>
+        <button class="btn small" id="sMin">Minimum spanning set</button>
+        <button class="btn small" id="sAll">All core agents</button>
+        <button class="btn small" id="sClear">Clear</button>
+      </div>
+    </div>
+    <div class="schematic"><svg id="graphSvg" role="img" aria-label="Communication graph of the actuators"></svg></div>
+    <div class="legend">
+      <span><i class="lg-dot ins"></i><span>In <span class="m">S</span>; the small number is its round-robin turn</span></span>
+      <span><i class="lg-dot"></i><span>Core agent</span></span>
+      <span><i class="lg-dot nc"></i><span>Not a core agent</span></span>
+      <span><i class="lg-hull"></i><span>Neighborhood <span class="m">N</span><sub>i</sub> of an agent in <span class="m">S</span></span></span>
+      <span><span>Number below a node: dim ker{<span class="m">BE</span><sub>i</sub>}</span></span>
+    </div>
+    <div class="order-row">
+      <label>Round-robin order <input type="text" id="sOrder" aria-describedby="sOrderHint"></label>
+      <span class="muted" id="sOrderHint">Agents are updated in this order; edit it to reorder.</span>
+    </div>
+    <ul class="verdict" id="verdict"></ul>
+  </section>
+
+  <section id="results">
+    <div class="sec-head"><h2>Closed-loop comparison</h2><p id="resMeta"></p></div>
+    <div id="staleNote" class="note" hidden>Settings changed since this run. Run the simulations again to update these results.</div>
+    <div id="runError" class="note warn" hidden></div>
+    <div id="resEmpty" class="empty">
+      <p>Each run closes the loop around the plant: at every sample the controller requests <span class="m">v</span><sub>d</sub>, the allocator gets <span class="m">K</span> iterations, and the resulting inputs act on the plant during the next period. The table then averages tracking and allocation cost over all initial conditions.</p>
+      <button class="btn primary" id="runBtn2">Run simulations</button>
+    </div>
+    <div id="resBody" hidden>
+      <div class="viewbar">
+        <label>Output <select id="ychSel"></select></label>
+        <div class="seg" role="group" aria-label="Trajectories shown">
+          <button id="viewNom" aria-pressed="true">Nominal initial condition</button>
+          <button id="viewAll" aria-pressed="false">All initial conditions</button>
+        </div>
+      </div>
+      <div class="tablewrap"><table class="sum" id="sumTable"></table></div>
+      <p class="foot" id="sumFoot"></p>
+      <div class="charts">
+        <figure class="chart"><figcaption><span id="capOut">Output</span><small id="capOutS"></small></figcaption><div class="cbox"><canvas id="c-out"></canvas></div></figure>
+        <figure class="chart"><figcaption><span>Plant-input error ‖<span class="m">Bu</span>(<span class="m">k</span>) − <span class="m">v</span><sub>d</sub>(<span class="m">k</span>−1)‖</span><small id="capErrS"></small></figcaption><div class="cbox"><canvas id="c-err"></canvas></div></figure>
+        <figure class="chart"><figcaption><span>Allocation cost above the optimum for the applied input</span><small id="capGapS"></small></figcaption><div class="cbox"><canvas id="c-gap"></canvas></div></figure>
+        <figure class="chart"><figcaption><span>Per initial condition</span>
+          <small><label>Horizontal axis <select id="scX">
+            <option value="iae">Tracking IAE</option>
+            <option value="dev">Deviation from nominal loop</option>
+            <option value="err">Max plant-input error</option>
+          </select></label></small></figcaption><div class="cbox"><canvas id="c-sc"></canvas></div></figure>
+        <figure class="chart"><figcaption><span>Demand and applied input</span>
+          <small class="row"><select id="inspSel" aria-label="Strategy"></select><select id="vchSel" aria-label="Generalized input"></select></small></figcaption>
+          <p class="cap2">Nominal initial condition. The applied input should equal the previous sample’s demand.</p>
+          <div class="cbox"><canvas id="c-vin"></canvas></div></figure>
+        <figure class="chart"><figcaption><span id="capUTitle">Actuator inputs <span class="m">u</span><sub>i</sub></span><small id="capU"></small></figcaption>
+          <p class="cap2">Nominal initial condition, same strategy as the panel on the left.</p>
+          <div class="cbox"><canvas id="c-u"></canvas></div></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="sweep">
+    <div class="sec-head"><h2>Iteration budget</h2><p>Each point averages the chosen metric over the first initial conditions.</p></div>
+    <div class="sweepctl">
+      <label><span>Values of <span class="m">K</span></span><input type="text" id="sweepKs"></label>
+      <label><span>Initial conditions</span><input type="number" id="sweepM" min="1" max="200" step="1"></label>
+      <button class="btn" id="sweepBtn">Run the sweep</button>
+      <label><span>Metric</span><select id="sweepMetric">
+        <option value="gap">Gap to optimal allocation (%)</option>
+        <option value="err">Max plant-input error</option>
+        <option value="iae">Tracking IAE of the output shown above</option>
+        <option value="dev">Deviation from the nominal loop</option>
+      </select></label>
+      <label class="chk" style="align-self:center"><input type="checkbox" id="sweepLog"><span>Logarithmic scale</span></label>
+    </div>
+    <div id="sweepStale" class="note" hidden>Settings changed since this sweep. Run it again to update.</div>
+    <div id="sweepEmpty" class="empty"><p>The sweep reruns the closed loop for several iteration budgets <span class="m">K</span>, reproducing the trend of Fig. 5 for the current settings.</p></div>
+    <figure class="chart" id="sweepFig" hidden><figcaption><span id="capSweep"></span><small id="capSweepS"></small></figcaption><div class="cbox tall"><canvas id="c-sweep"></canvas></div></figure>
+  </section>
+</main>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   Core numerics for the anytime-feasible distributed allocation simulator
+   (pure JS, no DOM; also runs under Node for testing)
+   ===================================================================== */
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------------- small dense linear algebra ---------------- */
+const LA = {
+  zeros(r, c) { return Array.from({ length: r }, () => new Array(c).fill(0)); },
+  T(A) {
+    const r = A.length, c = r ? A[0].length : 0, R = LA.zeros(c, r);
+    for (let i = 0; i < r; i++) for (let j = 0; j < c; j++) R[j][i] = A[i][j];
+    return R;
+  },
+  mul(A, B) {
+    const r = A.length, k = B.length, c = k ? B[0].length : 0, R = LA.zeros(r, c);
+    for (let i = 0; i < r; i++) for (let p = 0; p < k; p++) {
+      const a = A[i][p]; if (a === 0) continue;
+      const Bp = B[p], Ri = R[i];
+      for (let j = 0; j < c; j++) Ri[j] += a * Bp[j];
+    }
+    return R;
+  },
+  cols(B, idx) { return B.map(row => idx.map(j => row[j])); },
+  // Cyclic Jacobi eigen-decomposition of a symmetric matrix
+  eigSym(S) {
+    const n = S.length, A = S.map(r => r.slice()), V = LA.zeros(n, n);
+    for (let i = 0; i < n; i++) V[i][i] = 1;
+    let fro = 0; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) fro += A[i][j] * A[i][j];
+    if (fro === 0) return { vals: new Array(n).fill(0), vecs: V };
+    for (let sweep = 0; sweep < 80; sweep++) {
+      let off = 0;
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) off += A[i][j] * A[i][j];
+      if (off <= 1e-30 * fro) break;
+      for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+        const apq = A[p][q];
+        if (Math.abs(apq) < 1e-300) continue;
+        const th = (A[q][q] - A[p][p]) / (2 * apq);
+        const t = (th >= 0 ? 1 : -1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+        const c = 1 / Math.sqrt(t * t + 1), s = t * c;
+        for (let k = 0; k < n; k++) {
+          const akp = A[k][p], akq = A[k][q];
+          A[k][p] = c * akp - s * akq; A[k][q] = s * akp + c * akq;
+        }
+        for (let k = 0; k < n; k++) {
+          const apk = A[p][k], aqk = A[q][k];
+          A[p][k] = c * apk - s * aqk; A[q][k] = s * apk + c * aqk;
+        }
+        for (let k = 0; k < n; k++) {
+          const vkp = V[k][p], vkq = V[k][q];
+          V[k][p] = c * vkp - s * vkq; V[k][q] = s * vkp + c * vkq;
+        }
+      }
+    }
+    return { vals: A.map((r, i) => r[i]), vecs: V };
+  },
+  pinvSym(S, rtol = 1e-10) {
+    const n = S.length, { vals, vecs } = LA.eigSym(S), R = LA.zeros(n, n);
+    const mx = Math.max(0, ...vals.map(Math.abs));
+    for (let k = 0; k < n; k++) {
+      if (mx === 0 || Math.abs(vals[k]) <= rtol * mx) continue;
+      const inv = 1 / vals[k];
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) R[i][j] += vecs[i][k] * vecs[j][k] * inv;
+    }
+    return R;
+  },
+  // orthonormal basis of ker(A), A is r x m
+  nullspace(A, m) {
+    if (m === 0) return [];
+    const G = LA.mul(LA.T(A), A);
+    const { vals, vecs } = LA.eigSym(G);
+    const mx = Math.max(0, ...vals);
+    const out = [];
+    for (let k = 0; k < m; k++) {
+      if (mx === 0 || vals[k] <= 1e-10 * mx) out.push(vecs.map(r => r[k]));
+    }
+    return out;
+  },
+  rank(A) {
+    const r = A.length, c = r ? A[0].length : 0;
+    if (!r || !c) return 0;
+    const G = r <= c ? LA.mul(A, LA.T(A)) : LA.mul(LA.T(A), A);
+    const { vals } = LA.eigSym(G);
+    const mx = Math.max(0, ...vals);
+    if (mx === 0) return 0;
+    return vals.filter(v => v > 1e-10 * mx).length;
+  },
+};
+
+// incremental orthonormal basis (Gram-Schmidt, two passes)
+class SpanBasis {
+  constructor() { this.vecs = []; }
+  add(v) {
+    const w = Float64Array.from(v);
+    let n0 = 0; for (const x of w) n0 += x * x; n0 = Math.sqrt(n0);
+    if (n0 === 0) return false;
+    for (let pass = 0; pass < 2; pass++) for (const b of this.vecs) {
+      let d = 0; for (let i = 0; i < w.length; i++) d += w[i] * b[i];
+      for (let i = 0; i < w.length; i++) w[i] -= d * b[i];
+    }
+    let n = 0; for (const x of w) n += x * x; n = Math.sqrt(n);
+    if (n > 1e-8 * n0) { for (let i = 0; i < w.length; i++) w[i] /= n; this.vecs.push(w); return true; }
+    return false;
+  }
+  get dim() { return this.vecs.length; }
+}
+
+/* ---------------- graphs ---------------- */
+function neighborhoods(N, edges) {
+  const adj = Array.from({ length: N }, () => new Set());
+  for (const [a, b] of edges) { if (a !== b && a < N && b < N) { adj[a].add(b); adj[b].add(a); } }
+  const nb = adj.map((s, i) => [i, ...s].sort((x, y) => x - y));
+  const nbrs = adj.map(s => [...s].sort((x, y) => x - y));
+  return { nb, nbrs };
+}
+function isConnected(N, nbrs) {
+  if (N === 0) return true;
+  const seen = new Uint8Array(N), st = [0]; seen[0] = 1; let cnt = 1;
+  while (st.length) { const i = st.pop(); for (const j of nbrs[i]) if (!seen[j]) { seen[j] = 1; cnt++; st.push(j); } }
+  return cnt === N;
+}
+
+function components(N, nbrs) {
+  const comp = new Int32Array(N).fill(-1); let nc = 0;
+  for (let s = 0; s < N; s++) {
+    if (comp[s] >= 0) continue;
+    const st = [s]; comp[s] = nc;
+    while (st.length) { const i = st.pop(); for (const j of nbrs[i]) if (comp[j] < 0) { comp[j] = nc; st.push(j); } }
+    nc++;
+  }
+  return { comp, count: nc };
+}
+
+/* ---------------- structural analysis (Section III) ---------------- */
+function analyzeStructure(B, nb, S) {
+  const nv = B.length, N = B[0].length;
+  const rankB = LA.rank(B), dimKerB = N - rankB;
+  const agents = [];
+  for (let i = 0; i < N; i++) {
+    const idx = nb[i];
+    const ker = LA.nullspace(LA.cols(B, idx), idx.length);
+    const emb = ker.map(k => { const v = new Float64Array(N); idx.forEach((j, t) => v[j] = k[t]); return v; });
+    agents.push({ i, m: idx.length, dimKer: ker.length, emb, rankLocal: LA.rank(LA.cols(B, idx)) });
+  }
+  const core = agents.filter(a => a.dimKer > 0).map(a => a.i);
+  const spanOf = set => { const sb = new SpanBasis(); for (const i of set) for (const v of agents[i].emb) sb.add(v); return sb.dim; };
+  const spanC = spanOf(core);
+  const spanS = spanOf(S);
+  const maxDim = core.length ? Math.max(...core.map(i => agents[i].dimKer)) : 0;
+  const lowerBound = dimKerB === 0 ? 0 : (maxDim > 0 ? Math.ceil(dimKerB / maxDim) : Infinity);
+  return {
+    nv, N, rankB, dimKerB, fullRowRank: rankB === nv, agents, core, spanC, spanS,
+    condition: spanC === dimKerB, spanning: spanS === dimKerB,
+    nonCoreInS: S.filter(i => agents[i].dimKer === 0),
+    maxDim, lowerBound, spanOf,
+  };
+}
+
+function minSpanningSet(an, budget = 20000, timeMs = 150) {
+  const { core, dimKerB, agents } = an;
+  if (dimKerB === 0) return { set: [], exact: true };
+  if (!an.condition) return null;
+  const lb = an.lowerBound;
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const t0 = now();
+  let checks = 0, aborted = false;
+  const dims = core.map(i => agents[i].dimKer);
+  for (let s = lb; s <= core.length && !aborted; s++) {
+    // enumerate combinations of indices into core
+    const comb = Array.from({ length: s }, (_, t) => t);
+    while (true) {
+      let tot = 0; for (const t of comb) tot += dims[t];
+      if (tot >= dimKerB) {
+        checks++;
+        const sb = new SpanBasis();
+        for (const t of comb) for (const v of agents[core[t]].emb) sb.add(v);
+        if (sb.dim === dimKerB) return { set: comb.map(t => core[t]), exact: true };
+        if (checks > budget || ((checks & 63) === 0 && now() - t0 > timeMs)) { aborted = true; break; }
+      }
+      // next combination
+      let p = s - 1;
+      while (p >= 0 && comb[p] === core.length - s + p) p--;
+      if (p < 0) break;
+      comb[p]++;
+      for (let t = p + 1; t < s; t++) comb[t] = comb[t - 1] + 1;
+    }
+  }
+  // greedy fallback + pruning
+  const chosen = [], sb = new SpanBasis();
+  while (sb.dim < dimKerB) {
+    let best = -1, bestGain = 0;
+    for (const i of core) {
+      if (chosen.includes(i)) continue;
+      const tmp = new SpanBasis(); tmp.vecs = sb.vecs.slice();
+      let g = 0; for (const v of agents[i].emb) if (tmp.add(v)) g++;
+      if (g > bestGain) { bestGain = g; best = i; }
+    }
+    if (best < 0) break;
+    chosen.push(best);
+    for (const v of agents[best].emb) sb.add(v);
+  }
+  for (let t = chosen.length - 1; t >= 0; t--) {
+    const trial = chosen.filter((_, u) => u !== t);
+    if (an.spanOf(trial) === dimKerB) chosen.splice(t, 1);
+  }
+  chosen.sort((a, b) => a - b);
+  return { set: chosen, exact: chosen.length === lb };
+}
+
+/* ---------------- plants and high-level controllers ---------------- */
+const PLANT_DEFS = {
+  microgrid: {
+    label: 'DC microgrid with constant-power load',
+    short: 'DC microgrid',
+    hasN: true, defN: 10, alpha: 0.1, u0: 'zero',
+    params: [
+      { key: 'C', label: 'Bus capacitance C', unit: 'mF', def: 1 },
+      { key: 'P', label: 'Load power P', unit: 'W', def: 500 },
+      { key: 'Vr', label: 'Voltage reference V_r', unit: 'V', def: 230 },
+      { key: 'Kp', label: 'PI proportional gain K_p', unit: 'A/V', def: 0.082 },
+      { key: 'Ki', label: 'PI integral gain K_i', unit: 'A/(V s)', def: 1.6 },
+      { key: 'Te', label: 'Sampling period T_e', unit: 'ms', def: 1 },
+      { key: 'Tf', label: 'Horizon', unit: 's', def: 0.2 },
+      { key: 'V0', label: 'Nominal initial voltage V(0)', unit: 'V', def: 100, ic: true },
+      { key: 'V0min', label: 'Random V(0), lower', unit: 'V', def: 50, ic: true },
+      { key: 'V0max', label: 'Random V(0), upper', unit: 'V', def: 150, ic: true },
+    ],
+    build(p, N) {
+      const C = p.C * 1e-3, Te = p.Te * 1e-3, P = p.P, Vr = p.Vr, Kp = p.Kp, Ki = p.Ki;
+      return {
+        N, nv: 1, ny: 1, nx: 1, Te, T: Math.max(1, Math.round(p.Tf / Te)),
+        B: [new Array(N).fill(1)],
+        yNames: ['Bus voltage V'], ySym: ['V'], yUnits: ['V'],
+        vNames: ['Total current I_T'], vSym: ['I_T'], vUnits: ['A'],
+        yr: [Vr], band: [0.02 * Vr], vdRef: [P / Vr],
+        x0Nominal: [p.V0],
+        sampleX0: rng => [p.V0min + (p.V0max - p.V0min) * rng()],
+        f: (x, v) => [x[0] + (Te / C) * (v[0] - P / x[0])],
+        h: x => [x[0]],
+        bad: x => !(x[0] > 1) || x[0] > 1e5,
+        badDesc: 'the bus voltage collapsed below 1 V',
+        ctrlInit: () => [0],
+        ctrl(x, cs, vd) { const e = Vr - x[0]; vd[0] = P / Vr + Kp * e + cs[0]; cs[0] += Ki * Te * e; },
+      };
+    },
+  },
+  platform: {
+    label: 'Hovering platform: thrust and roll torque',
+    short: 'Hovering platform',
+    hasN: true, defN: 8, alpha: 0.1, u0: 'trim',
+    params: [
+      { key: 'm', label: 'Mass m', unit: 'kg', def: 1.5 },
+      { key: 'Jb', label: 'Roll inertia J', unit: 'kg m²', def: 0.05 },
+      { key: 'ell', label: 'Half span (thruster arms in [-ℓ, ℓ])', unit: 'm', def: 0.5 },
+      { key: 'hr', label: 'Altitude reference h_r', unit: 'm', def: 1 },
+      { key: 'thr', label: 'Roll reference θ_r', unit: 'rad', def: 0.15 },
+      { key: 'wh', label: 'Altitude loop bandwidth ω_h', unit: 'rad/s', def: 3 },
+      { key: 'wt', label: 'Roll loop bandwidth ω_θ', unit: 'rad/s', def: 6 },
+      { key: 'xi', label: 'Damping ratio ξ', unit: '', def: 0.9 },
+      { key: 'Te', label: 'Sampling period T_e', unit: 'ms', def: 5 },
+      { key: 'Tf', label: 'Horizon', unit: 's', def: 4 },
+      { key: 'h0', label: 'Nominal initial altitude h(0)', unit: 'm', def: 0, ic: true },
+      { key: 'th0', label: 'Nominal initial roll θ(0)', unit: 'rad', def: 0, ic: true },
+      { key: 'hspread', label: 'Random h(0): ± spread', unit: 'm', def: 0.5, ic: true },
+      { key: 'thspread', label: 'Random θ(0): ± spread', unit: 'rad', def: 0.2, ic: true },
+    ],
+    build(p, N) {
+      const g = 9.81, Te = p.Te * 1e-3, m = p.m, Jb = p.Jb;
+      const r = Array.from({ length: N }, (_, i) => N === 1 ? 0 : -p.ell + 2 * p.ell * i / (N - 1));
+      return {
+        N, nv: 2, ny: 2, nx: 4, Te, T: Math.max(1, Math.round(p.Tf / Te)),
+        B: [new Array(N).fill(1), r],
+        yNames: ['Altitude h', 'Roll angle θ'], ySym: ['h', 'θ'], yUnits: ['m', 'rad'],
+        vNames: ['Total thrust F', 'Roll torque τ'], vSym: ['F', 'τ'], vUnits: ['N', 'N m'],
+        yr: [p.hr, p.thr], band: [0.02, 0.003], vdRef: [m * g, 0],
+        x0Nominal: [p.h0, 0, p.th0, 0],
+        sampleX0: rng => [p.h0 + p.hspread * (2 * rng() - 1), 0, p.th0 + p.thspread * (2 * rng() - 1), 0],
+        f: (x, v) => [x[0] + Te * x[1], x[1] + Te * (v[0] * Math.cos(x[2]) / m - g), x[2] + Te * x[3], x[3] + Te * v[1] / Jb],
+        h: x => [x[0], x[2]],
+        bad: x => !(Math.abs(x[2]) < 1.3) || !(Math.abs(x[0] - p.hr) < 50),
+        badDesc: 'the platform rolled past 1.3 rad or drifted 50 m from the reference',
+        ctrlInit: () => [],
+        ctrl(x, cs, vd) {
+          vd[0] = m * (g + p.wh * p.wh * (p.hr - x[0]) - 2 * p.xi * p.wh * x[1]) / Math.cos(x[2]);
+          vd[1] = Jb * (p.wt * p.wt * (p.thr - x[2]) - 2 * p.xi * p.wt * x[3]);
+        },
+      };
+    },
+  },
+  propeller: {
+    label: 'Hovering platform, propeller thrust kω|ω| (nonlinear map)',
+    short: 'Propeller platform',
+    hasN: true, defN: 8, alpha: 0.1, u0: 'trim',
+    params: [
+      { key: 'm', label: 'Mass m', unit: 'kg', def: 1.5 },
+      { key: 'Jb', label: 'Roll inertia J', unit: 'kg m²', def: 0.05 },
+      { key: 'ell', label: 'Half span (rotor arms in [-ℓ, ℓ])', unit: 'm', def: 0.5 },
+      { key: 'kT', label: 'Thrust coefficient k', unit: 'μN s²', def: 15 },
+      { key: 'T0', label: 'Power-cost smoothing T_0', unit: 'N', def: 0.3 },
+      { key: 'hr', label: 'Altitude reference h_r', unit: 'm', def: 1 },
+      { key: 'thr', label: 'Roll reference θ_r', unit: 'rad', def: 0.15 },
+      { key: 'wh', label: 'Altitude loop bandwidth ω_h', unit: 'rad/s', def: 3 },
+      { key: 'wt', label: 'Roll loop bandwidth ω_θ', unit: 'rad/s', def: 6 },
+      { key: 'xi', label: 'Damping ratio ξ', unit: '', def: 0.9 },
+      { key: 'Te', label: 'Sampling period T_e', unit: 'ms', def: 5 },
+      { key: 'Tf', label: 'Horizon', unit: 's', def: 4 },
+      { key: 'h0', label: 'Nominal initial altitude h(0)', unit: 'm', def: 0, ic: true },
+      { key: 'th0', label: 'Nominal initial roll θ(0)', unit: 'rad', def: 0, ic: true },
+      { key: 'hspread', label: 'Random h(0): ± spread', unit: 'm', def: 0.5, ic: true },
+      { key: 'thspread', label: 'Random θ(0): ± spread', unit: 'rad', def: 0.2, ic: true },
+    ],
+    build(p, N) {
+      // same rigid-body dynamics as the linear platform; only the actuator map and the cost change
+      const base = PLANT_DEFS.platform.build(p, N);
+      const k = p.kT * 1e-6;
+      return Object.assign(base, {
+        // thrust of rotor l: w_l = psi(omega_l) = k omega_l |omega_l|, so v = B psi(omega): fixed directions (Prop. 5)
+        act: {
+          psi: om => k * om * Math.abs(om),
+          psiInv: T => Math.sign(T) * Math.sqrt(Math.abs(T) / k),
+        },
+        // aerodynamic power of a propeller grows like |T|^{3/2}; smoothed below T0
+        cost: { type: 'prop', T0: Math.max(1e-3, p.T0), Wmax: 4 * p.m * 9.81 / Math.max(1, N) + 5 },
+        uName: 'Rotor speed', uSym: 'ω', uUnit: 'rad/s',
+      });
+    },
+  },
+  custom: {
+    label: 'Custom actuator matrix B, first-order plant per input',
+    short: 'Custom B',
+    hasN: false, alpha: 0.1, u0: 'zero',
+    params: [
+      { key: 'tau', label: 'Plant time constant τ', unit: 's', def: 0.2 },
+      { key: 'Kp', label: 'PI proportional gain K_p', unit: '', def: 2 },
+      { key: 'Ki', label: 'PI integral gain K_i', unit: '1/s', def: 10 },
+      { key: 'Te', label: 'Sampling period T_e', unit: 'ms', def: 10 },
+      { key: 'Tf', label: 'Horizon', unit: 's', def: 2 },
+      { key: 'x0spread', label: 'Random x(0): ± spread per channel', unit: '', def: 1, ic: true },
+    ],
+    build(p, N, extra) {
+      const B = extra.B, nv = B.length, Te = p.Te * 1e-3, a = Te / p.tau;
+      const r = Array.from({ length: nv }, (_, c) => (extra.refs && Number.isFinite(extra.refs[c])) ? extra.refs[c] : 1);
+      return {
+        N, nv, ny: nv, nx: nv, Te, T: Math.max(1, Math.round(p.Tf / Te)),
+        B,
+        yNames: r.map((_, c) => `Output y${c + 1}`), ySym: r.map((_, c) => `y${c + 1}`), yUnits: r.map(() => ''),
+        vNames: r.map((_, c) => `Generalized input v${c + 1}`), vSym: r.map((_, c) => `v${c + 1}`), vUnits: r.map(() => ''),
+        yr: r, band: r.map(rc => 0.02 * Math.max(Math.abs(rc), 1)), vdRef: r.slice(),
+        x0Nominal: new Array(nv).fill(0),
+        sampleX0: rng => r.map(() => p.x0spread * (2 * rng() - 1)),
+        f: (x, v) => x.map((xi, c) => xi + a * (v[c] - xi)),
+        h: x => x.slice(),
+        bad: x => x.some(xi => !(Math.abs(xi) < 1e6)),
+        badDesc: 'a state exceeded 10⁶',
+        ctrlInit: () => new Array(nv).fill(0),
+        ctrl(x, cs, vd) {
+          for (let c = 0; c < nv; c++) { const e = r[c] - x[c]; vd[c] = r[c] + p.Kp * e + cs[c]; cs[c] += p.Ki * Te * e; }
+        },
+      };
+    },
+  },
+};
+
+/* ---------------- cost models ---------------- */
+// quadratic: J_i(w) = q_i w^2 (paper); prop: J_i(w) = q_i [ (w^2 + T0^2)^{3/4} - T0^{3/2} ] (propeller power ~ |T|^{3/2})
+function makeCost(spec, q) {
+  if (!spec || spec.type === 'quad') {
+    return {
+      type: 'quad', quadratic: true,
+      f: (i, w) => q[i] * w * w, d1: (i, w) => 2 * q[i] * w, d2: i => 2 * q[i],
+      all(i, w, out) { out[0] = q[i] * w * w; out[1] = 2 * q[i] * w; out[2] = 2 * q[i]; },
+      mu: 2 * Math.min(...q), L: 2 * Math.max(...q),
+    };
+  }
+  const T0 = spec.T0, c0 = Math.pow(T0, 1.5), T02 = T0 * T0;
+  const phi = w => Math.pow(w * w + T02, 0.75) - c0;
+  const dphi = w => 1.5 * w * Math.pow(w * w + T02, -0.25);
+  const ddphi = w => { const s = w * w + T02; return Math.pow(s, -1.25) * (0.75 * w * w + 1.5 * T02); };
+  const Wr = spec.Wmax || 10;
+  return {
+    type: 'prop', quadratic: false,
+    f: (i, w) => q[i] * phi(w), d1: (i, w) => q[i] * dphi(w), d2: (i, w) => q[i] * ddphi(w),
+    // value, first and second derivative with a single pow: p = s^{-1/4}
+    all(i, w, out) {
+      const s = w * w + T02, p = Math.pow(s, -0.25), p4 = p * p * p * p, qi = q[i];
+      out[0] = qi * (s * p - c0); out[1] = qi * 1.5 * w * p; out[2] = qi * p * p4 * (0.75 * w * w + 1.5 * T02);
+    },
+    mu: Math.min(...q) * ddphi(Wr), L: Math.max(...q) * ddphi(0), Wr,
+  };
+}
+
+// pseudo-inverse of a small symmetric PSD matrix stored row-major (fast paths for 1x1 and 2x2)
+function pinvSmall(M, nv, out) {
+  if (nv === 1) { out[0] = M[0] > 1e-300 ? 1 / M[0] : 0; return out; }
+  if (nv === 2) {
+    const a = M[0], b = M[1], d = M[3], tr = a + d, det = a * d - b * b;
+    if (!(tr > 1e-300)) { out.fill(0); return out; }
+    if (det > 1e-12 * tr * tr) { out[0] = d / det; out[1] = out[2] = -b / det; out[3] = a / det; return out; }
+    const s = 1 / (tr * tr); out[0] = a * s; out[1] = out[2] = b * s; out[3] = d * s; return out;
+  }
+  const R = LA.pinvSym(Array.from({ length: nv }, (_, r) => Array.from({ length: nv }, (_, c) => M[r * nv + c])));
+  for (let r = 0; r < nv; r++) for (let c = 0; c < nv; c++) out[r * nv + c] = R[r][c];
+  return out;
+}
+
+// Feasible-start Newton method: minimise sum_t f(idx_t, w_t) over w with A (w - w0) = 0, in place.
+// Every Newton direction lies in ker A, so the constraint is preserved up to round-off.
+function makeNewton(nv, maxM, cost) {
+  const g = new Float64Array(maxM), h = new Float64Array(maxM), dl = new Float64Array(maxM);
+  const M = new Float64Array(nv * nv), Mp = new Float64Array(nv * nv), r = new Float64Array(nv), mu = new Float64Array(nv);
+  const ev = new Float64Array(3);
+  return function solve(vec, idx, A, maxIt = 30) {
+    const m = idx.length;
+    for (let it = 0; it < maxIt; it++) {
+      let f0 = 0;
+      for (let t = 0; t < m; t++) { cost.all(idx[t], vec[idx[t]], ev); f0 += ev[0]; g[t] = ev[1]; h[t] = ev[2]; }
+      for (let a = 0; a < nv; a++) {
+        let s = 0; for (let t = 0; t < m; t++) s += A[a * m + t] * g[t] / h[t]; r[a] = s;
+        for (let b = a; b < nv; b++) { let s2 = 0; for (let t = 0; t < m; t++) s2 += A[a * m + t] * A[b * m + t] / h[t]; M[a * nv + b] = s2; M[b * nv + a] = s2; }
+      }
+      pinvSmall(M, nv, Mp);
+      for (let a = 0; a < nv; a++) { let s = 0; for (let b = 0; b < nv; b++) s += Mp[a * nv + b] * r[b]; mu[a] = s; }
+      let dec = 0;
+      for (let t = 0; t < m; t++) { let s = g[t]; for (let a = 0; a < nv; a++) s -= A[a * m + t] * mu[a]; dl[t] = -s / h[t]; dec -= g[t] * dl[t]; }
+      if (!(dec > 1e-22 * (1 + Math.abs(f0)))) break;
+      let st = 1;
+      for (let ls = 0; ls < 40; ls++) {
+        let f1 = 0; for (let t = 0; t < m; t++) f1 += cost.f(idx[t], vec[idx[t]] + st * dl[t]);
+        if (f1 <= f0 - 0.25 * st * dec) break;
+        st *= 0.5;
+      }
+      for (let t = 0; t < m; t++) vec[idx[t]] += st * dl[t];
+      if (dec < 1e-18 * (1 + Math.abs(f0))) break;
+    }
+  };
+}
+
+/* ---------------- allocator setup ---------------- */
+// cfg: { B, q, nb, nbrs, S (ordered, 0-based), entry: array per channel (-1 = auto), costSpec }
+function buildSetup(cfg) {
+  const { B, q, nb, nbrs, S } = cfg;
+  const nv = B.length, N = B[0].length;
+  const cost = makeCost(cfg.costSpec, q);
+  const Hinv = q.map(qi => 1 / (2 * qi));
+  function localProj(idx) {
+    const A = LA.cols(B, idx);
+    const AHi = A.map(row => row.map((a, t) => a * Hinv[idx[t]]));
+    const M = LA.mul(AHi, LA.T(A));
+    const Mp = LA.pinvSym(M);
+    const P = LA.mul(LA.T(AHi), Mp); // m x nv
+    return { A, P };
+  }
+  // Euclidean projector onto ker(B E_i): I - A^T (A A^T)^+ A
+  function kerProj(idx) {
+    const A = LA.cols(B, idx), m = idx.length;
+    const X = LA.mul(LA.T(A), LA.mul(LA.pinvSym(LA.mul(A, LA.T(A))), A));
+    const Pi = new Float64Array(m * m);
+    for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) Pi[a * m + b] = (a === b ? 1 : 0) - X[a][b];
+    return Pi;
+  }
+  const rr = S.map(i => {
+    const idx = nb[i], { A, P } = localProj(idx), T = LA.mul(P, A), m = idx.length;
+    return { i, m, idx: Int32Array.from(idx), T: Float64Array.from(T.flat()), A: Float64Array.from(A.flat()), Pi: kerProj(idx) };
+  });
+  const all = Array.from({ length: N }, (_, i) => i);
+  const PB = localProj(all).P; // N x nv, feasible (q-weighted least-norm) injection
+  const PBf = Float64Array.from(PB.flat());
+  const Bflat = Float64Array.from(B.flat());
+  const Qopt = LA.zeros(nv, nv);
+  for (let a = 0; a < nv; a++) for (let b = 0; b < nv; b++) { let s = 0; for (let i = 0; i < N; i++) s += q[i] * PB[i][a] * PB[i][b]; Qopt[a][b] = s; }
+  // demand injection per channel
+  const inj = [];
+  for (let c = 0; c < nv; c++) {
+    const want = cfg.entry && cfg.entry[c] >= 0 && cfg.entry[c] < N ? [cfg.entry[c]] : null;
+    const cand = want || all;
+    let found = null;
+    for (const a of cand) {
+      const b = B.map(r => r[a]);
+      const nrm = Math.hypot(...b);
+      if (Math.abs(b[c]) > 1e-12 && b.every((x, cc) => cc === c || Math.abs(x) <= 1e-12 * nrm)) {
+        found = { agent: a, kind: 'own', idx: Int32Array.from([a]), vec: Float64Array.from([1 / b[c]]) }; break;
+      }
+    }
+    if (!found) for (const a of cand) {
+      const idx = nb[a], { A, P } = localProj(idx);
+      const w = P.map(r => r[c]);
+      let err = 0; for (let cc = 0; cc < nv; cc++) { let s = 0; for (let t = 0; t < idx.length; t++) s += A[cc][t] * w[t]; err += (s - (cc === c ? 1 : 0)) ** 2; }
+      if (Math.sqrt(err) < 1e-8) {
+        let cst = 0; for (let t = 0; t < idx.length; t++) cst += q[idx[t]] * w[t] * w[t];
+        if (!found || cst < found.cost - 1e-12) found = { agent: a, kind: 'nbhd', idx: Int32Array.from(idx), vec: Float64Array.from(w), cost: cst };
+      }
+    }
+    if (!found) found = { agent: want ? want[0] : 0, kind: 'central', idx: Int32Array.from(all), vec: Float64Array.from(PB.map(r => r[c])) };
+    inj.push(found);
+  }
+  const Bc = new Float64Array(N * nv);
+  for (let i = 0; i < N; i++) for (let c = 0; c < nv; c++) Bc[i * nv + c] = B[c][i];
+  const adjFlat = nbrs.map(a => Int32Array.from(a));
+  const maxM = Math.max(1, ...rr.map(a => a.m));
+  // neighborhood operator P = sum_{i in S} E_i Pi_i E_i^T (Lemma 1) and its spectrum
+  const Pop = LA.zeros(N, N);
+  for (const ag of rr) for (let a = 0; a < ag.m; a++) for (let b = 0; b < ag.m; b++) Pop[ag.idx[a]][ag.idx[b]] += ag.Pi[a * ag.m + b];
+  let spec = { lmax: 0, lminPos: 0, rank: 0 };
+  if (rr.length) {
+    const vals = LA.eigSym(Pop).vals, mx = Math.max(...vals), pos = vals.filter(v => v > 1e-9 * Math.max(mx, 1e-300));
+    spec = { lmax: mx, lminPos: pos.length ? Math.min(...pos) : 0, rank: pos.length };
+  }
+  const newtonLocal = makeNewton(nv, maxM, cost);
+  const newtonAll = makeNewton(nv, N, cost);
+  const setup = { N, nv, B, Bc, q: Float64Array.from(q), rr, PBf, Qopt, inj, adj: adjFlat, maxM, nb, cost, spec, newtonLocal };
+
+  // centralised optimum for demand v (used by the benchmark and by the cost-gap metric)
+  let cache = null; const tmp = new Float64Array(N), vres = new Float64Array(nv);
+  setup.centralSolve = (v, out) => {
+    out = out || new Float64Array(N);
+    if (cost.quadratic || !cache) {
+      for (let i = 0; i < N; i++) { let s = 0; for (let c = 0; c < nv; c++) s += PBf[i * nv + c] * v[c]; out[i] = s; }
+    } else {
+      // warm start: previous optimum shifted back onto {Bw = v}
+      for (let c = 0; c < nv; c++) { let s = v[c]; for (let i = 0; i < N; i++) s -= Bc[i * nv + c] * cache[i]; vres[c] = s; }
+      for (let i = 0; i < N; i++) { let s = cache[i]; for (let c = 0; c < nv; c++) s += PBf[i * nv + c] * vres[c]; out[i] = s; }
+    }
+    if (!cost.quadratic) { newtonAll(out, all, Bflat, 40); cache = cache || new Float64Array(N); cache.set(out); }
+    return out;
+  };
+  setup.Jopt = v => {
+    if (cost.quadratic) { let s = 0; for (let a = 0; a < nv; a++) for (let b = 0; b < nv; b++) s += v[a] * Qopt[a][b] * v[b]; return s; }
+    setup.centralSolve(v, tmp); let s = 0; for (let i = 0; i < N; i++) s += cost.f(i, tmp[i]); return s;
+  };
+  // step of the parallel projected gradient (Theorem 4): gamma = c / (L lambda_max(P))
+  setup.gamma = mult => (spec.lmax > 0 ? (mult || 1) / (cost.L * spec.lmax) : 0);
+  // steady state for a constant demand vRef: u*, consensus multiplier lambda*, and z* with L z* = d - b.u*
+  setup.trim = vRef => {
+    const u = setup.centralSolve(vRef, new Float64Array(N));
+    const gr = Array.from(u, (w, i) => cost.d1(i, w));
+    const BBt = LA.mul(B, LA.T(B)), Bg = B.map(row => [row.reduce((s, b, i) => s + b * gr[i], 0)]);
+    const mu = LA.mul(LA.pinvSym(BBt), Bg).map(r => r[0]);
+    const lam = new Float64Array(N * nv), z = new Float64Array(N * nv);
+    for (let i = 0; i < N; i++) for (let c = 0; c < nv; c++) lam[i * nv + c] = mu[c];
+    const L = LA.zeros(N, N);
+    for (let i = 0; i < N; i++) for (const j of nbrs[i]) { L[i][j] -= 1; L[i][i] += 1; }
+    const Lp = LA.pinvSym(L);
+    for (let c = 0; c < nv; c++) {
+      const r = new Float64Array(N);
+      for (let i = 0; i < N; i++) r[i] = -B[c][i] * u[i];
+      r[inj[c].agent] += vRef[c];
+      for (let i = 0; i < N; i++) { let s = 0; for (let j = 0; j < N; j++) s += Lp[i][j] * r[j]; z[i * nv + c] = s; }
+    }
+    return { u, lam, z };
+  };
+  return setup;
+}
+
+// round-robin contraction per round for quadratic costs (Theorem 3): rho = || (I-P_m)...(I-P_1) restricted to Q^{1/2} ker B ||
+function rrRate(B, q, nb, S) {
+  const N = B[0].length, sq = q.map(Math.sqrt);
+  const kerB = LA.nullspace(B, N).map(v => v.map((x, i) => x * sq[i]));
+  const sb = new SpanBasis(); for (const v of kerB) sb.add(v);
+  const W = sb.vecs.map(v => Array.from(v));
+  if (!W.length || !S.length) return NaN;
+  let T = LA.zeros(N, N); for (let a = 0; a < N; a++) T[a][a] = 1;
+  for (const i of S) {
+    const idx = nb[i], ker = LA.nullspace(LA.cols(B, idx), idx.length);
+    const sbi = new SpanBasis();
+    for (const k of ker) { const v = new Array(N).fill(0); idx.forEach((j, t) => v[j] = k[t] * sq[j]); sbi.add(v); }
+    const IP = LA.zeros(N, N); for (let a = 0; a < N; a++) IP[a][a] = 1;
+    for (const v of sbi.vecs) for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) IP[a][b] -= v[a] * v[b];
+    T = LA.mul(IP, T);
+  }
+  const Wb = LA.T(W), M = LA.mul(LA.mul(W, T), Wb);
+  const vals = LA.eigSym(LA.mul(LA.T(M), M)).vals;
+  return Math.sqrt(Math.max(0, ...vals));
+}
+
+// scalar messages per sampling period (Remark 4 / Remark 7)
+function commLoad(setup, strat, K, rrContinue) {
+  const injMsgs = setup.inj.reduce((s, d) => s + (d.kind === 'nbhd' ? d.idx.length - 1 : d.kind === 'central' ? 2 * (setup.N - 1) : 0), 0);
+  if (strat === 'central') return NaN;
+  const n = setup.rr.length;
+  if (strat === 'rr_warm' || strat === 'rr_cold') {
+    if (!n) return injMsgs;
+    let s = 0;
+    if (rrContinue) { const avg = setup.rr.reduce((a, g) => a + 2 * (g.m - 1), 0) / n; s = avg * K; }
+    else for (let j = 0; j < K; j++) s += 2 * (setup.rr[j % n].m - 1);
+    return s + injMsgs;
+  }
+  if (strat === 'pg_warm' || strat === 'pg_cold') return K * setup.rr.reduce((a, g) => a + 2 * (g.m - 1), 0) + injMsgs;
+  let deg = 0; for (const a of setup.adj) deg += a.length;
+  return K * deg * 2 * setup.nv;
+}
+
+/* ---------------- closed-loop simulation ---------------- */
+const STRATS = ['rr_warm', 'rr_cold', 'pg_warm', 'pg_cold', 'pd_warm', 'pd_cold', 'central'];
+
+// The allocators work on the effective inputs w (w = u for linear actuators, w = psi(u) otherwise);
+// the commands applied to the plant are u = psi^{-1}(w) and the plant receives v = B psi(u).
+function* simulate(plant, setup, strat, x0, opt) {
+  const { N, nv, Bc, rr, inj, adj, cost } = setup;
+  const T = plant.T, ny = plant.ny, K = opt.K, alpha = opt.alpha;
+  const act = plant.act || null;
+  const gamma = setup.gamma(opt.gammaMult);
+  const Y = new Float64Array((T + 1) * ny).fill(NaN);
+  const V = new Float64Array(T * nv), VD = new Float64Array(T * nv);
+  const inErr = new Float64Array(T).fill(NaN), Jk = new Float64Array(T).fill(NaN), Jsk = new Float64Array(T).fill(NaN);
+  const U = opt.storeU ? new Float64Array(T * N).fill(NaN) : null;
+  let x = Array.from(x0);
+  const cs = plant.ctrlInit();
+  let u = new Float64Array(N), uh = new Float64Array(N);
+  const vdPrev = new Float64Array(nv), vd = new Float64Array(nv), v = new Float64Array(nv), dv = new Float64Array(nv);
+  const lam = new Float64Array(N * nv), z = new Float64Array(N * nv);
+  if (opt.init) { u.set(opt.init.u); lam.set(opt.init.lam); z.set(opt.init.z); }
+  for (let i = 0; i < N; i++) for (let c = 0; c < nv; c++) vdPrev[c] += Bc[i * nv + c] * u[i];
+  const lam2 = new Float64Array(N * nv), z2 = new Float64Array(N * nv), LL = new Float64Array(N * nv), LZ = new Float64Array(N * nv);
+  const u2 = new Float64Array(N), dem = new Float64Array(N * nv), grad = new Float64Array(N), inc = new Float64Array(N);
+  const scratch = new Float64Array(setup.maxM);
+  const nS = rr.length;
+  let ptr = 0, diverged = false;
+
+  const inject = (vec, delta) => {
+    for (let c = 0; c < nv; c++) {
+      const dc = delta[c]; if (dc === 0) continue;
+      const d = inj[c];
+      for (let t = 0; t < d.idx.length; t++) vec[d.idx[t]] += d.vec[t] * dc;
+    }
+  };
+  // Algorithm 1: exact neighborhood re-optimization, one agent at a time
+  const rrRun = vec => {
+    if (!nS) return;
+    let p = opt.rrContinue ? ptr : 0;
+    for (let j = 0; j < K; j++) {
+      const ag = rr[p]; p++; if (p === nS) p = 0;
+      const m = ag.m, idx = ag.idx;
+      if (cost.quadratic) {
+        const Tm = ag.T;
+        for (let t = 0; t < m; t++) scratch[t] = vec[idx[t]];
+        for (let r = 0; r < m; r++) { let s = 0; const o = r * m; for (let t = 0; t < m; t++) s += Tm[o + t] * scratch[t]; vec[idx[r]] = s; }
+      } else setup.newtonLocal(vec, idx, ag.A, 30);
+    }
+    if (opt.rrContinue) ptr = p;
+  };
+  // Algorithm 2: every agent of S projects the negative gradient on ker(BE_i) in parallel; actuators sum the increments
+  const pgRun = vec => {
+    if (!nS || !(gamma > 0)) return;
+    for (let it = 0; it < K; it++) {
+      for (let l = 0; l < N; l++) { grad[l] = cost.d1(l, vec[l]); inc[l] = 0; }
+      for (let a = 0; a < nS; a++) {
+        const ag = rr[a], m = ag.m, idx = ag.idx, Pi = ag.Pi;
+        for (let r = 0; r < m; r++) { let s = 0; const o = r * m; for (let t = 0; t < m; t++) s += Pi[o + t] * grad[idx[t]]; inc[idx[r]] -= gamma * s; }
+      }
+      for (let l = 0; l < N; l++) vec[l] += inc[l];
+    }
+  };
+  const pdRun = vec => {
+    dem.fill(0);
+    for (let c = 0; c < nv; c++) dem[inj[c].agent * nv + c] = vd[c];
+    for (let it = 0; it < K; it++) {
+      for (let i = 0; i < N; i++) {
+        const ai = adj[i];
+        for (let c = 0; c < nv; c++) {
+          const li = lam[i * nv + c], zi = z[i * nv + c]; let sl = 0, sz = 0;
+          for (let t = 0; t < ai.length; t++) { const l = ai[t] * nv + c; sl += li - lam[l]; sz += zi - z[l]; }
+          LL[i * nv + c] = sl; LZ[i * nv + c] = sz;
+        }
+      }
+      for (let i = 0; i < N; i++) {
+        let bl = 0; for (let c = 0; c < nv; c++) bl += Bc[i * nv + c] * lam[i * nv + c];
+        u2[i] = vec[i] + alpha * (-cost.d1(i, vec[i]) + bl);
+        for (let c = 0; c < nv; c++) {
+          const o = i * nv + c;
+          lam2[o] = lam[o] + alpha * (dem[o] - Bc[o] * vec[i] - LL[o] - LZ[o]);
+          z2[o] = z[o] + alpha * LL[o];
+        }
+      }
+      vec.set(u2); lam.set(lam2); z.set(z2);
+    }
+  };
+
+  for (let k = 0; k < T; k++) {
+    const y = plant.h(x);
+    for (let c = 0; c < ny; c++) Y[k * ny + c] = y[c];
+    plant.ctrl(x, cs, vd);
+    // commands sent to the actuators and the generalized input they actually produce
+    for (let c = 0; c < nv; c++) v[c] = 0;
+    for (let i = 0; i < N; i++) {
+      let wi = u[i];
+      if (act) { const ui = act.psiInv(wi); if (U) U[k * N + i] = ui; wi = act.psi(ui); }
+      else if (U) U[k * N + i] = wi;
+      for (let c = 0; c < nv; c++) v[c] += Bc[i * nv + c] * wi;
+    }
+    for (let c = 0; c < nv; c++) V[k * nv + c] = v[c];
+    let e2 = 0; for (let c = 0; c < nv; c++) { const d = v[c] - vdPrev[c]; e2 += d * d; }
+    inErr[k] = Math.sqrt(e2);
+    let J = 0; for (let i = 0; i < N; i++) J += cost.f(i, u[i]);
+    Jk[k] = J; Jsk[k] = setup.Jopt(v);
+    x = plant.f(x, v);
+    if (x.some(xi => !Number.isFinite(xi)) || plant.bad(x)) { diverged = true; break; }
+    for (let c = 0; c < nv; c++) VD[k * nv + c] = vd[c];
+    switch (strat) {
+      case 'rr_warm':
+        uh.set(u); for (let c = 0; c < nv; c++) dv[c] = vd[c] - vdPrev[c];
+        inject(uh, dv); rrRun(uh); break;
+      case 'rr_cold':
+        uh.fill(0); inject(uh, vd); rrRun(uh); break;
+      case 'pg_warm':
+        uh.set(u); for (let c = 0; c < nv; c++) dv[c] = vd[c] - vdPrev[c];
+        inject(uh, dv); pgRun(uh); break;
+      case 'pg_cold':
+        uh.fill(0); inject(uh, vd); pgRun(uh); break;
+      case 'pd_warm':
+        uh.set(u); pdRun(uh); break;
+      case 'pd_cold':
+        uh.fill(0); lam.fill(0); z.fill(0); pdRun(uh); break;
+      case 'central':
+        setup.centralSolve(vd, uh); break;
+    }
+    if (uh.some(ui => !Number.isFinite(ui) || Math.abs(ui) > 1e12)) { diverged = true; break; }
+    const tmp = u; u = uh; uh = tmp;
+    vdPrev.set(vd);
+    if ((k & 15) === 15) yield k / T;
+  }
+  if (!diverged) { const y = plant.h(x); for (let c = 0; c < ny; c++) Y[T * ny + c] = y[c]; }
+  return { Y, V, VD, inErr, Jk, Jsk, U, diverged };
+}
+
+function runSync(gen) { let it = gen.next(); while (!it.done) it = gen.next(); return it.value; }
+
+/* ---------------- metrics ---------------- */
+function computeMetrics(plant, res, nomY) {
+  const T = plant.T, ny = plant.ny, Te = plant.Te;
+  const out = { diverged: res.diverged, ch: [] };
+  if (res.diverged) return out;
+  for (let c = 0; c < ny; c++) {
+    const yr = plant.yr[c], y0 = res.Y[c], band = plant.band[c];
+    const s = Math.abs(yr - y0) > band ? Math.sign(yr - y0) : 0;
+    let iae = 0, os = 0, last = -1, dev = 0;
+    for (let k = 0; k <= T; k++) {
+      const yk = res.Y[k * ny + c], e = yk - yr;
+      if (k < T) iae += Te * Math.abs(e);
+      os = Math.max(os, s !== 0 ? s * e : Math.abs(e));
+      if (Math.abs(e) > band) last = k;
+      if (nomY) { const d = yk - nomY[k * ny + c]; dev += d * d; }
+    }
+    out.ch.push({
+      iae, overshoot: Math.max(0, os),
+      settle: last >= T ? T * Te : (last + 1) * Te, settled: last < T,
+      dev: nomY ? Math.sqrt(dev / (T + 1)) : NaN,
+    });
+  }
+  let em = 0, J = 0, Js = 0;
+  for (let k = 0; k < T; k++) { if (res.inErr[k] > em) em = res.inErr[k]; J += res.Jk[k]; Js += res.Jsk[k]; }
+  out.inErrMax = em; out.J = J; out.Jstar = Js; out.gap = Js > 0 ? 100 * (J - Js) / Js : NaN;
+  return out;
+}
+
+// static tuning of the primal-dual step: fixed demand, no plant
+function tuneAlpha(setup, vdRef, iters) {
+  const cands = [0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.4];
+  const N = setup.N;
+  const ustar = setup.centralSolve(vdRef, new Float64Array(N));
+  const nrm = Math.hypot(...ustar) || 1;
+  let best = null;
+  for (const a of cands) {
+    // one long sampling period from zero (cold start), fixed demand
+    const r = runSync(simulateOneShot(setup, a, iters, vdRef));
+    if (!r) continue;
+    let err = 0; for (let i = 0; i < N; i++) err += (r[i] - ustar[i]) ** 2;
+    err = Math.sqrt(err) / nrm;
+    if (Number.isFinite(err) && (!best || err < best.err)) best = { alpha: a, err };
+  }
+  return best;
+}
+function* simulateOneShot(setup, alpha, K, vdRef) {
+  const { N, nv, Bc, inj, adj, cost } = setup;
+  const u = new Float64Array(N), lam = new Float64Array(N * nv), z = new Float64Array(N * nv);
+  const lam2 = new Float64Array(N * nv), z2 = new Float64Array(N * nv), LL = new Float64Array(N * nv), LZ = new Float64Array(N * nv), u2 = new Float64Array(N), dem = new Float64Array(N * nv);
+  for (let c = 0; c < nv; c++) dem[inj[c].agent * nv + c] = vdRef[c];
+  for (let it = 0; it < K; it++) {
+    for (let i = 0; i < N; i++) for (let c = 0; c < nv; c++) {
+      let sl = 0, sz = 0; for (const l of adj[i]) { sl += lam[i * nv + c] - lam[l * nv + c]; sz += z[i * nv + c] - z[l * nv + c]; }
+      LL[i * nv + c] = sl; LZ[i * nv + c] = sz;
+    }
+    for (let i = 0; i < N; i++) {
+      let bl = 0; for (let c = 0; c < nv; c++) bl += Bc[i * nv + c] * lam[i * nv + c];
+      u2[i] = u[i] + alpha * (-cost.d1(i, u[i]) + bl);
+      for (let c = 0; c < nv; c++) { const o = i * nv + c; lam2[o] = lam[o] + alpha * (dem[o] - Bc[o] * u[i] - LL[o] - LZ[o]); z2[o] = z[o] + alpha * LL[o]; }
+    }
+    u.set(u2); lam.set(lam2); z.set(z2);
+    if (u.some(x => !Number.isFinite(x) || Math.abs(x) > 1e9)) return null;
+    if ((it & 255) === 255) yield;
+  }
+  return u;
+}
+
+if (typeof module !== 'undefined') module.exports = { mulberry32, LA, SpanBasis, neighborhoods, isConnected, components, analyzeStructure, minSpanningSet, PLANT_DEFS, makeCost, buildSetup, rrRate, commLoad, simulate, runSync, computeMetrics, tuneAlpha, STRATS };
+
+</script>
+<script>
+(function () {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const MINUS = '\u2212';
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+const STRAT = {
+  rr_warm: { name: 'Round-robin, warm start', css: '--s-rr-warm' },
+  rr_cold: { name: 'Round-robin, cold start', css: '--s-rr-cold' },
+  pg_warm: { name: 'Parallel gradient, warm start', css: '--s-pg-warm' },
+  pg_cold: { name: 'Parallel gradient, cold start', css: '--s-pg-cold' },
+  pd_warm: { name: 'Primal–dual, warm start', css: '--s-pd-warm' },
+  pd_cold: { name: 'Primal–dual, cold start', css: '--s-pd-cold' },
+  central: { name: 'Centralized optimum', css: '--s-central', dash: [6, 4] },
+};
+const STRAT_ORDER = ['rr_warm', 'rr_cold', 'pg_warm', 'pg_cold', 'pd_warm', 'pd_cold', 'central'];
+const STRAT_HINT = {
+  rr_warm: 'Algorithm 1 started from the last applied inputs plus the demand change, eq. (18)',
+  rr_cold: 'Algorithm 1 restarted from the demand injected at the entry agent',
+  pg_warm: 'Algorithm 2: every agent of S takes one projected-gradient step on its neighborhood, in parallel; each actuator adds the increments it receives',
+  pg_cold: 'Algorithm 2 restarted from the demand injected at the entry agent',
+  pd_warm: 'Distributed primal–dual (19) of Yi et al., warm-started with u, λ, z',
+  pd_cold: 'Same primal–dual iteration restarted from zero every period',
+  central: 'u = argmin J subject to Bu = v_d, computed centrally; defines the nominal loop',
+};
+
+function defaultParams(k) { const o = {}; PLANT_DEFS[k].params.forEach(p => o[p.key] = p.def); return o; }
+
+/* ======================= state ======================= */
+const state = {
+  plantKey: 'microgrid',
+  params: { microgrid: defaultParams('microgrid'), platform: defaultParams('platform'), propeller: defaultParams('propeller'), custom: defaultParams('custom') },
+  N: 10,
+  customB: '1 1 0 0\n0 0 1 1',
+  customRefs: '1, -0.5',
+  costPreset: 'symmetric', q: [],
+  graphType: 'path', gopt: { cols: 4, radius: 0.3, p: 0.3, gseed: 7, connect: true },
+  edges: [], pos: [], H: 200,
+  S: [], entry: [],
+  clickMode: 'core', pending: -1,
+  K: 10, alpha: 0.1, rrContinue: false, u0: 'zero',
+  strat: { rr_warm: true, rr_cold: true, pg_warm: true, pg_cold: false, pd_warm: true, pd_cold: false, central: true },
+  gammaMult: 1,
+  M: 20, seed: 1,
+  sweepKs: '10, 25, 50, 100, 200, 300, 500', sweepM: 10,
+  view: { ych: 0, vch: 0, mode: 'nominal', inspect: 'rr_warm', scX: 'iae', sweepMetric: 'gap', sweepLog: true },
+  results: null, sweep: null, resultsStale: false, sweepStale: false,
+  run: null,
+};
+
+/* ======================= helpers ======================= */
+const SUPS = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+const sup = n => String(n).split('').map(c => SUPS[c] || c).join('');
+function fmt(x, sig = 3) {
+  if (x === null || x === undefined || Number.isNaN(x)) return '–';
+  if (!Number.isFinite(x)) return x > 0 ? '∞' : MINUS + '∞';
+  if (x === 0) return '0';
+  const a = Math.abs(x);
+  if (a >= 1e5 || a < 1e-3) {
+    const [mant, e] = x.toExponential(sig - 1).split('e');
+    return mant.replace('-', MINUS) + '×10' + sup(parseInt(e, 10));
+  }
+  return String(Number(x.toPrecision(sig))).replace('-', MINUS);
+}
+const USTAR = '<span class="m">u</span><sup>⋆</sup>';
+const fmtSet = arr => arr.length ? '{' + arr.map(i => i + 1).join(', ') + '}' : '∅';
+function parseList(txt) { return String(txt).split(/[\s,;]+/).filter(Boolean).map(Number); }
+function parseMatrix(txt) {
+  const rows = txt.split(/[\n;]+/).map(r => r.trim()).filter(Boolean).map(r => r.split(/[\s,]+/).filter(Boolean).map(Number));
+  if (!rows.length) return { error: 'Enter at least one row for B.' };
+  const n = rows[0].length;
+  if (rows.some(r => r.length !== n)) return { error: 'Every row of B needs the same number of entries.' };
+  if (rows.some(r => r.some(x => !Number.isFinite(x)))) return { error: 'B can only contain numbers.' };
+  if (n < 2) return { error: 'B needs at least two columns, one per actuator.' };
+  if (n > 40) return { error: 'Use at most 40 actuators (columns).' };
+  if (rows.length > 6) return { error: 'Use at most 6 rows (generalized inputs).' };
+  return { M: rows };
+}
+function mathLabel(s) {
+  return esc(s).replace(/([A-Za-zθωτξℓαη])_([A-Za-z0-9θ]+)/g, '<span class="m">$1</span><sub>$2</sub>');
+}
+function hexToRgba(c, a) {
+  c = c.trim();
+  if (c.startsWith('#')) {
+    let h = c.slice(1); if (h.length === 3) h = h.split('').map(x => x + x).join('');
+    const n = parseInt(h, 16); return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+  }
+  return c;
+}
+const stratColor = s => cssv(STRAT[s].css);
+function costVector(preset, N, old) {
+  switch (preset) {
+    case 'symmetric': return Array.from({ length: N }, (_, i) => 1 + 2 * Math.min(i, N - 1 - i));
+    case 'uniform': return new Array(N).fill(1);
+    case 'ramp': return Array.from({ length: N }, (_, i) => i + 1);
+    case 'random': { const r = mulberry32(9157); return Array.from({ length: N }, () => Math.round((1 + 9 * r()) * 10) / 10); }
+    default: { const q = (old || []).slice(0, N); while (q.length < N) q.push(1); return q; }
+  }
+}
+function currentN() {
+  if (state.plantKey === 'custom') { const pm = parseMatrix(state.customB); return pm.error ? null : pm.M[0].length; }
+  return state.N;
+}
+
+/* ======================= graphs ======================= */
+function genGraph(type, N, o) {
+  const pos = [], edges = []; let H = 480;
+  const rng = mulberry32((o.gseed | 0) * 7919 + 13);
+  const ell = (i, n, cx = 500, cy = 262, rx = 330, ry = 168) => [cx + rx * Math.cos(2 * Math.PI * i / n - Math.PI / 2), cy + ry * Math.sin(2 * Math.PI * i / n - Math.PI / 2)];
+  switch (type) {
+    case 'path': {
+      const per = N <= 12 ? N : 10, rows = Math.ceil(N / per), gx = 1000 / per;
+      for (let i = 0; i < N; i++) { const r = Math.floor(i / per), c = i % per, col = r % 2 === 0 ? c : per - 1 - c; pos.push([gx * (col + 0.5), 84 + r * 112]); }
+      for (let i = 0; i < N - 1; i++) edges.push([i, i + 1]);
+      H = 84 + (rows - 1) * 112 + 64; break;
+    }
+    case 'ring':
+      for (let i = 0; i < N; i++) pos.push(ell(i, N));
+      for (let i = 0; i < N; i++) if (N > 2 || i === 0) edges.push([i, (i + 1) % N]);
+      break;
+    case 'star':
+      pos.push([500, 262]);
+      for (let i = 1; i < N; i++) { pos.push(ell(i - 1, N - 1)); edges.push([0, i]); }
+      break;
+    case 'complete':
+      for (let i = 0; i < N; i++) pos.push(ell(i, N));
+      for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) edges.push([i, j]);
+      break;
+    case 'grid': {
+      const c = Math.max(1, Math.min(N, o.cols | 0)), rows = Math.ceil(N / c), sx = Math.min(880 / Math.max(1, c - 1), 130), x0 = 500 - sx * (c - 1) / 2;
+      for (let i = 0; i < N; i++) pos.push([x0 + (i % c) * sx, 84 + Math.floor(i / c) * 104]);
+      for (let i = 0; i < N; i++) { if ((i % c) < c - 1 && i + 1 < N) edges.push([i, i + 1]); if (i + c < N) edges.push([i, i + c]); }
+      H = 84 + (rows - 1) * 104 + 64; break;
+    }
+    case 'geometric': {
+      // rejection sampling keeps agents legible (minimum spacing, relaxed if crowded)
+      let dmin = Math.min(64, 0.9 * Math.sqrt(860 * 370 / N));
+      for (let i = 0; i < N; i++) {
+        let pt = null;
+        for (let t = 0; t < 60 && !pt; t++) {
+          const c = [70 + 860 * rng(), 90 + 370 * rng()];
+          if (pos.every(q => Math.hypot(q[0] - c[0], q[1] - c[1]) >= dmin)) pt = c;
+        }
+        if (!pt) { dmin *= 0.85; i--; continue; }
+        pos.push(pt);
+      }
+      for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) if (Math.hypot(pos[i][0] - pos[j][0], pos[i][1] - pos[j][1]) / 860 < o.radius) edges.push([i, j]);
+      H = 520; break;
+    }
+    case 'erdos':
+      for (let i = 0; i < N; i++) pos.push(ell(i, N));
+      for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) if (rng() < o.p) edges.push([i, j]);
+      break;
+  }
+  if ((type === 'geometric' || type === 'erdos') && o.connect) {
+    // join components through their closest pair of agents
+    for (let guard = 0; guard < N; guard++) {
+      const { nbrs } = neighborhoods(N, edges); const { comp, count } = components(N, nbrs);
+      if (count <= 1) break;
+      let best = null;
+      for (let i = 0; i < N; i++) if (comp[i] === 0) for (let j = 0; j < N; j++) if (comp[j] !== 0) {
+        const d = Math.hypot(pos[i][0] - pos[j][0], pos[i][1] - pos[j][1]);
+        if (!best || d < best.d) best = { i, j, d };
+      }
+      edges.push([best.i, best.j]);
+    }
+  }
+  return { pos, edges, H };
+}
+function regenGraph() {
+  const N = currentN(); if (!N) return;
+  if (state.graphType === 'custom') {
+    if (state.pos.length !== N) { const g = genGraph('ring', N, state.gopt); state.pos = g.pos; state.H = g.H; }
+    state.edges = state.edges.filter(([a, b]) => a < N && b < N);
+    return;
+  }
+  const g = genGraph(state.graphType, N, state.gopt);
+  state.pos = g.pos; state.edges = g.edges; state.H = g.H;
+}
+
+/* ======================= derived quantities ======================= */
+let D = null;
+function entryVec(nv) { const e = state.entry.slice(0, nv); while (e.length < nv) e.push(-1); return e; }
+function derive() {
+  const def = PLANT_DEFS[state.plantKey];
+  const extra = {}; let N = state.N;
+  if (state.plantKey === 'custom') {
+    const pm = parseMatrix(state.customB);
+    if (pm.error) return (D = { error: pm.error });
+    extra.B = pm.M; extra.refs = parseList(state.customRefs); N = pm.M[0].length;
+  }
+  if (state.q.length !== N) state.q = costVector(state.costPreset, N, state.q);
+  const plant = def.build(state.params[state.plantKey], N, extra);
+  const { nb, nbrs } = neighborhoods(N, state.edges);
+  const S = state.S.filter(i => i >= 0 && i < N);
+  const an = analyzeStructure(plant.B, nb, S);
+  const setup = an.fullRowRank ? buildSetup({ B: plant.B, q: state.q, nb, nbrs, S, entry: entryVec(plant.nv), costSpec: plant.cost }) : null;
+  let error = null;
+  if (plant.T > 20000) error = `The horizon spans ${plant.T} samples. Shorten it or lengthen the sampling period to stay under 20 000.`;
+  if (!an.fullRowRank) error = 'B must have full row rank so that every demand v_d can be produced (Assumption 2).';
+  return (D = { plant, N, nb, nbrs, S, an, setup, comps: components(N, nbrs), error });
+}
+const rrCache = new Map();
+function rrRateFor(d) {
+  const key = JSON.stringify(d.plant.B) + '|' + JSON.stringify(d.nb) + '|' + d.S.join(',') + '|' + state.q.join(',');
+  if (!rrCache.has(key)) { if (rrCache.size > 100) rrCache.clear(); rrCache.set(key, rrRate(d.plant.B, state.q, d.nb, d.S)); }
+  return rrCache.get(key);
+}
+function renderGammaHint() {
+  const h = $('#gammaHint'); if (!h) return;
+  if (!D || !D.setup || !D.setup.rr.length) { h.textContent = ''; return; }
+  const g = D.setup.gamma(state.gammaMult), c = D.setup.cost;
+  h.innerHTML = `γ = <span class="m">c</span>/(<span class="m">L</span> λ<sub>max</sub>(<span class="m">P</span>)) = ${fmt(g, 3)}, with <span class="m">L</span> = ${fmt(c.L, 3)}. Theorem 4 guarantees convergence for <span class="m">c</span> &lt; 2.`;
+}
+const minCache = new Map();
+function minInfoFor(an) {
+  const key = JSON.stringify(D.plant.B) + '|' + JSON.stringify(D.nb);
+  if (!minCache.has(key)) { if (minCache.size > 200) minCache.clear(); minCache.set(key, minSpanningSet(an)); }
+  return minCache.get(key);
+}
+function resetSToMin() {
+  state.S = [];
+  derive(); if (!D.an) return;
+  const ms = minInfoFor(D.an);
+  state.S = ms ? ms.set.slice() : D.an.core.slice();
+}
+
+/* ======================= sidebar rendering ======================= */
+function numField(label, unit, value, onChange, opts = {}) {
+  const wrap = document.createElement('label'); wrap.className = 'fld';
+  wrap.innerHTML = `<span>${mathLabel(label)}</span><span class="unitwrap"><input type="number" step="any" value="${value}"${opts.min !== undefined ? ` min="${opts.min}"` : ''}>${unit ? `<span class="u">${esc(unit)}</span>` : ''}</span>`;
+  const inp = wrap.querySelector('input');
+  inp.addEventListener('change', () => {
+    const v = parseFloat(inp.value);
+    const ok = Number.isFinite(v) && (opts.min === undefined || v >= opts.min) && (!opts.positive || v > 0);
+    inp.classList.toggle('bad', !ok);
+    if (ok) onChange(v);
+  });
+  return wrap;
+}
+const POSITIVE = new Set(['C', 'Te', 'Tf', 'm', 'Jb', 'tau', 'ell', 'wh', 'wt']);
+function renderPlantParams() {
+  const def = PLANT_DEFS[state.plantKey], p = state.params[state.plantKey];
+  const box = $('#plantParams'), ic = $('#icParams');
+  box.innerHTML = ''; ic.innerHTML = '';
+  for (const prm of def.params) {
+    const f = numField(prm.label, prm.unit, p[prm.key], v => { p[prm.key] = v; changed({}); }, { positive: POSITIVE.has(prm.key) });
+    (prm.ic ? ic : box).appendChild(f);
+  }
+  $('#plantHint').innerHTML = {
+    microgrid: 'Current sources feed a common bus with a constant-power load, eq. (16). A PI loop with load feedforward sets the total current, eq. (17). Here <span class="m">B</span> = 1<sup>⊤</sup>.',
+    platform: 'A rigid beam with thrusters at evenly spaced arms. The generalized inputs are total thrust and roll torque, so <span class="m">B</span> stacks 1<sup>⊤</sup> and the arm positions. PD loops with gravity feedforward set both.',
+    propeller: 'The same beam, but rotor <span class="m">i</span> is commanded by its speed <span class="m">ω</span><sub>i</sub> and pushes <span class="m">w</span><sub>i</sub> = <span class="m">kω</span><sub>i</sub>|<span class="m">ω</span><sub>i</sub>| along a fixed direction, so <span class="m">v</span> = <span class="m">Bψ</span>(<span class="m">ω</span>) is nonlinear in the commands. The allocators work on the thrusts and send <span class="m">ω</span><sub>i</sub> = <span class="m">ψ</span><sup>−1</sup>(<span class="m">w</span><sub>i</sub>) (Proposition 5); the cost is propeller power, about |<span class="m">w</span><sub>i</sub>|<sup>3/2</sup>. The structural conditions depend on <span class="m">B</span> only.',
+    custom: 'Each generalized input drives a first-order lag and has its own PI loop with feedforward. Any full-row-rank <span class="m">B</span> works.',
+  }[state.plantKey];
+  $('#customBox').hidden = state.plantKey !== 'custom';
+  $('#costLabel').innerHTML = state.plantKey === 'propeller'
+    ? 'Weights <span class="m">q</span><sub>i</sub> in <span class="m">J</span><sub>i</sub> = <span class="m">q</span><sub>i</sub>[(<span class="m">w</span><sub>i</sub>² + <span class="m">T</span><sub>0</sub>²)<sup>3/4</sup> − <span class="m">T</span><sub>0</sub><sup>3/2</sup>]'
+    : 'Weights <span class="m">q</span><sub>i</sub> in <span class="m">J</span><sub>i</sub> = <span class="m">q</span><sub>i</sub><span class="m">u</span><sub>i</sub>²';
+  $('#nField').hidden = state.plantKey === 'custom';
+}
+function renderGraphOpts() {
+  const box = $('#graphOpts'); box.innerHTML = '';
+  const o = state.gopt, t = state.graphType;
+  const add = (label, key, opts) => box.appendChild(numField(label, '', o[key], v => { o[key] = opts.int ? Math.round(v) : v; changed({ graph: true }); }, opts));
+  if (t === 'grid') add('Columns', 'cols', { min: 1, int: true });
+  if (t === 'geometric') add('Link radius, fraction of width', 'radius', { min: 0 });
+  if (t === 'erdos') add('Link probability', 'p', { min: 0 });
+  if (t === 'geometric' || t === 'erdos') {
+    add('Layout seed', 'gseed', { int: true });
+    const l = document.createElement('label'); l.className = 'chk';
+    l.innerHTML = `<input type="checkbox" ${o.connect ? 'checked' : ''}><span>Join disconnected parts through their closest agents</span>`;
+    l.querySelector('input').addEventListener('change', e => { o.connect = e.target.checked; changed({ graph: true }); });
+    box.appendChild(l);
+  }
+}
+function renderStratChecks() {
+  const box = $('#stratChecks'); box.innerHTML = '';
+  for (const s of STRAT_ORDER) {
+    const l = document.createElement('label'); l.className = 'chk';
+    l.title = STRAT_HINT[s];
+    l.innerHTML = `<input type="checkbox" ${state.strat[s] ? 'checked' : ''}><span><i class="swatch${s === 'central' ? ' dash' : ''}" style="color:var(${STRAT[s].css})"></i>${esc(STRAT[s].name)}</span>`;
+    l.querySelector('input').addEventListener('change', e => { state.strat[s] = e.target.checked; changed({ soft: true }); });
+    box.appendChild(l);
+  }
+}
+function renderEntry() {
+  const box = $('#entryBox'); box.innerHTML = '';
+  if (!D || !D.plant) return;
+  const pl = D.plant;
+  for (let c = 0; c < pl.nv; c++) {
+    const l = document.createElement('label'); l.className = 'fld wide';
+    const cur = state.entry[c] ?? -1;
+    let opts = `<option value="-1">Automatic</option>`;
+    for (let i = 0; i < D.N; i++) opts += `<option value="${i}" ${cur === i ? 'selected' : ''}>Agent ${i + 1}</option>`;
+    l.innerHTML = `<span>${mathLabel(pl.vNames[c])}</span><select>${opts}</select>`;
+    l.querySelector('select').addEventListener('change', e => { state.entry[c] = parseInt(e.target.value, 10); changed({ soft: true }); });
+    box.appendChild(l);
+  }
+}
+function syncInputs() {
+  $('#plantSel').value = state.plantKey;
+  $('#nInput').value = state.N;
+  $('#customB').value = state.customB;
+  $('#customRefs').value = state.customRefs;
+  $('#costPreset').value = state.costPreset;
+  $('#qInput').value = state.q.map(x => String(x)).join(', ');
+  $('#graphSel').value = state.graphType;
+  $('#kInput').value = state.K;
+  $('#u0Sel').value = state.u0;
+  $('#rrCont').checked = state.rrContinue;
+  $('#alphaInput').value = state.alpha;
+  $('#gammaInput').value = state.gammaMult;
+  $('#mInput').value = state.M;
+  $('#seedInput').value = state.seed;
+  $('#sweepKs').value = state.sweepKs;
+  $('#sweepM').value = state.sweepM;
+  $('#sweepMetric').value = state.view.sweepMetric;
+  $('#sweepLog').checked = state.view.sweepLog;
+  $('#scX').value = state.view.scX;
+}
+
+/* ======================= schematic ======================= */
+function renderGraph() {
+  const svg = $('#graphSvg');
+  if (!D || !D.an) { svg.innerHTML = ''; return; }
+  const N = D.N, pos = state.pos, an = D.an, S = D.S;
+  if (pos.length !== N) return;
+  const W = 1000, H = state.H;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const r = N <= 12 ? 19 : Math.max(10, 19 - (N - 12) * 0.35);
+  let out = '';
+  // neighborhoods of S as hulls: one group per agent so overlaps read darker
+  for (const i of S) {
+    const inact = an.agents[i].dimKer === 0;
+    out += `<g class="hull${inact ? ' inactive' : ''}"><circle cx="${pos[i][0]}" cy="${pos[i][1]}" r="${r + 9}"/>`;
+    for (const j of D.nbrs[i]) out += `<line x1="${pos[i][0]}" y1="${pos[i][1]}" x2="${pos[j][0]}" y2="${pos[j][1]}" stroke-width="${2 * r + 18}" stroke-linecap="round"/>`;
+    out += `</g>`;
+  }
+  for (const [a, b] of state.edges) out += `<line class="edge" x1="${pos[a][0]}" y1="${pos[a][1]}" x2="${pos[b][0]}" y2="${pos[b][1]}"/>`;
+  // demand entry arrows
+  if (D.setup) {
+    const byAgent = new Map();
+    D.setup.inj.forEach((d, c) => { const k = d.kind === 'central' ? 'central' : d.agent; if (!byAgent.has(k)) byAgent.set(k, []); byAgent.get(k).push(c); });
+    const label = cs => D.plant.nv === 1 ? 'v<tspan baseline-shift="sub" font-size="10">d</tspan>' : cs.map(c => esc(D.plant.vSym[c])).join(', ');
+    for (const [k, cs] of byAgent) {
+      if (k === 'central') continue;
+      const [x, y] = pos[k], y1 = y - r - 40, y2 = y - r - 5;
+      out += `<g class="entry"><line x1="${x}" y1="${y1}" x2="${x}" y2="${y2 - 6}"/><path d="M${x - 5},${y2 - 8} L${x + 5},${y2 - 8} L${x},${y2} Z"/><text x="${x}" y="${y1 - 6}">${label(cs)}</text></g>`;
+    }
+  }
+  const order = new Map(S.map((i, t) => [i, t + 1]));
+  for (let i = 0; i < N; i++) {
+    const [x, y] = pos[i], a = an.agents[i];
+    const cls = ['node', a.dimKer > 0 ? 'core' : 'noncore', order.has(i) ? 'ins' : '', state.pending === i ? 'pending' : ''].join(' ');
+    const tip = `Agent ${i + 1}\nNeighborhood N_${i + 1} = ${fmtSet(D.nb[i])}\ndim ker{B E_${i + 1}} = ${a.dimKer}${a.dimKer ? ' (core agent)' : ' (not a core agent)'}${order.has(i) ? `\nRound-robin turn ${order.get(i)}` : ''}`;
+    out += `<g class="${cls}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(tip.replace(/\n/g, ', '))}"><title>${esc(tip)}</title>`;
+    out += `<circle class="body" cx="${x}" cy="${y}" r="${r}"/><text class="lab" x="${x}" y="${y}" style="font-size:${Math.max(10, r * 0.72)}px">${i + 1}</text></g>`;
+    out += `<text class="kdim" x="${x}" y="${y + r + 15}">${a.dimKer}</text>`;
+    if (order.has(i)) {
+      const bx = x + r * 0.82, by = y - r * 0.82;
+      out += `<g class="badge"><circle cx="${bx}" cy="${by}" r="8.5"/><text x="${bx}" y="${by}">${order.get(i)}</text></g>`;
+    }
+  }
+  svg.innerHTML = out;
+}
+function onNodeActivate(i) {
+  if (state.clickMode === 'core') {
+    const k = state.S.indexOf(i);
+    if (k >= 0) state.S.splice(k, 1); else state.S.push(i);
+    changed({ soft: true });
+  } else {
+    if (state.pending < 0) { state.pending = i; renderGraph(); return; }
+    if (state.pending === i) { state.pending = -1; renderGraph(); return; }
+    const a = Math.min(state.pending, i), b = Math.max(state.pending, i);
+    const k = state.edges.findIndex(([x, y]) => (x === a && y === b) || (x === b && y === a));
+    if (k >= 0) state.edges.splice(k, 1); else state.edges.push([a, b]);
+    state.pending = -1;
+    state.graphType = 'custom'; $('#graphSel').value = 'custom'; renderGraphOpts();
+    changed({ soft: true });
+  }
+}
+
+/* ======================= verdict ======================= */
+function renderVerdict() {
+  const ul = $('#verdict');
+  if (!D || D.error && !D.an) { ul.innerHTML = `<li class="bad"><span class="ic">✗</span><span>${esc(D ? D.error : '')}</span></li>`; return; }
+  const an = D.an, N = D.N, S = D.S, items = [];
+  const it = (cls, html, small) => items.push(`<li class="${cls}"><span class="ic">${{ ok: '✓', bad: '✗', warn: '!', info: '–' }[cls]}</span><span>${html}${small ? `<small>${small}</small>` : ''}</span></li>`);
+  if (!an.fullRowRank) it('bad', `rank <span class="m">B</span> = ${an.rankB} is below its ${an.nv} rows, so some demands cannot be produced.`, 'Remove dependent rows from <span class="m">B</span> (Assumption 2).');
+  if (an.dimKerB > 0) it('ok', `Over-actuated: rank <span class="m">B</span> = ${an.rankB} &lt; <span class="m">n</span><sub>u</sub> = ${N}, so dim ker <span class="m">B</span> = ${an.dimKerB}.`);
+  else it('warn', `Not over-actuated: ker <span class="m">B</span> = {0}, so the allocation is unique and there is nothing to optimize.`);
+  it(an.core.length ? 'info' : 'warn', `Core agents <span class="m">C</span> = ${fmtSet(an.core)}, ${an.core.length} of ${N}.`, 'Agent <span class="m">i</span> is a core agent when its neighborhood admits a feasible move, dim ker{<span class="m">BE</span><sub>i</sub>} &gt; 0.');
+  if (an.dimKerB > 0) {
+    if (an.condition) it('ok', `Condition (14) holds: the core neighborhoods span all ${an.dimKerB} directions of ker <span class="m">B</span>.`, 'Local optimality then implies global optimality (Propositions 2 and 4).');
+    else it('bad', `Condition (14) fails: the core neighborhoods span ${an.spanC} of ${an.dimKerB} directions of ker <span class="m">B</span>.`, `No spanning core-agent set exists for this graph. The round-robin method stays feasible but cannot reach ${USTAR}. Add links so that neighborhoods couple more inputs.`);
+    if (an.spanning) it('ok', `<span class="m">S</span> = ${fmtSet(S)} is a spanning core-agent set (${an.spanS} of ${an.dimKerB} directions).`, `Algorithm 1 converges to ${USTAR} (Theorem 1).`);
+    else it('bad', `<span class="m">S</span> = ${fmtSet(S)} spans ${an.spanS} of ${an.dimKerB} directions of ker <span class="m">B</span>.`, 'Iterates stay feasible but converge to a suboptimal allocation.' + (an.condition ? ' Use “Minimum spanning set” to fix this.' : ''));
+    if (an.condition && Number.isFinite(an.lowerBound)) {
+      const minTxt = D.minInfo ? `; the smallest set found has ${D.minInfo.set.length}${D.minInfo.exact ? '' : ' (greedy search)'}` : '';
+      const cls = an.spanning && S.length === an.lowerBound ? 'ok' : 'info';
+      it(cls, `|<span class="m">S</span>| = ${S.length}. Bound (13): any spanning set has at least ⌈${an.dimKerB}/${an.maxDim}⌉ = ${an.lowerBound} agents${minTxt}.`);
+    }
+  }
+  if (an.nonCoreInS.length) it('warn', `${fmtSet(an.nonCoreInS)} in <span class="m">S</span> ${an.nonCoreInS.length > 1 ? 'are not core agents' : 'is not a core agent'}; ${an.nonCoreInS.length > 1 ? 'their turns change' : 'its turn changes'} nothing.`);
+  if (S.length && state.K < S.length && !state.rrContinue) it('warn', `<span class="m">K</span> = ${state.K} &lt; |<span class="m">S</span>| = ${S.length}: since Algorithm 1 restarts each period, agents ${fmtSet(S.slice(state.K))} never update.`, 'Raise <span class="m">K</span> or carry the round-robin position over between periods, under Allocators.');
+  if (D.setup && D.setup.rr.length && an.dimKerB > 0) {
+    const sp = D.setup.spec, cst = D.setup.cost;
+    const pLine = `Neighborhood operator <span class="m">P</span> of <span class="m">S</span>: λ<sup>+</sup><sub>min</sub> = ${fmt(sp.lminPos)}, λ<sub>max</sub> = ${fmt(sp.lmax)}.`;
+    if (an.spanning) {
+      const rhoPG = 1 - (cst.mu / cst.L) * (sp.lminPos / sp.lmax);
+      let rrTxt = '';
+      if (cst.quadratic) { const rho = rrRateFor(D); if (Number.isFinite(rho)) rrTxt = ` Round-robin (Theorem 3): ρ² = ${fmt(rho * rho, 3)} per round of ${S.length} updates.`; }
+      const curv = cst.quadratic ? '' : ` Curvature bounds taken on |<span class="m">w</span><sub>i</sub>| ≤ ${fmt(cst.Wr, 2)}.`;
+      const rhoTxt = rhoPG > 0.999 ? `1 − ${fmt(1 - rhoPG, 2)}` : fmt(rhoPG, 4);
+      it('info', pLine, `Parallel gradient with <span class="m">c</span> = 1 (Theorem 4): cost gap × ≤ ${rhoTxt} per iteration.${rrTxt}${curv}`);
+    } else it('info', pLine, '<span class="m">S</span> is not spanning, so the parallel gradient only reaches the best allocation in û<sup>(0)</sup> + im <span class="m">P</span>.');
+  }
+  if (D.setup) {
+    D.setup.inj.forEach((d, c) => {
+      const nm = D.plant.nv === 1 ? 'The demand' : `Channel ${esc(D.plant.vSym[c])}`;
+      if (d.kind === 'own') it('info', `${nm} enters at agent ${d.agent + 1}, which absorbs each change on its own input.`);
+      else if (d.kind === 'nbhd') it('info', `${nm} enters at agent ${d.agent + 1}, which spreads each change over <span class="m">N</span><sub>${d.agent + 1}</sub> = ${fmtSet(Array.from(d.idx))}.`);
+      else it('warn', `${nm}: no single agent can inject it within its neighborhood, so the injection falls back to a centralized step.`, 'Pick another entry agent under Allocators, or add links.');
+    });
+  }
+  if (D.comps.count > 1) it('warn', `The graph has ${D.comps.count} components.`, 'Primal–dual can only balance demand inside each component; condition (14) may still hold (Remark 1).');
+  if (D.error) it('bad', esc(D.error));
+  ul.innerHTML = items.join('');
+  $('#sOrder').value = S.map(i => i + 1).join(', ');
+}
+
+/* ======================= change handling ======================= */
+function changed({ structural = false, graph = false, soft = false, nChanged = false } = {}) {
+  if (nChanged) {
+    const N = currentN();
+    if (N) {
+      state.q = costVector(state.costPreset, N, state.q);
+      state.entry = [];
+      state.pending = -1;
+    }
+  }
+  if (graph || nChanged) regenGraph();
+  derive();
+  if ((graph || nChanged || structural) && D.an) { resetSToMin(); derive(); }
+  if (D.an) D.minInfo = minInfoFor(D.an);
+  $('#customErr').hidden = !(D.error && !D.an);
+  $('#customErr').textContent = D.error && !D.an ? D.error : '';
+  $('#qInput').value = state.q.join(', ');
+  renderEntry();
+  renderGraph();
+  renderVerdict();
+  renderGammaHint();
+  updateRunUI();
+  if (state.results) { state.resultsStale = true; $('#staleNote').hidden = false; }
+  if (state.sweep) { state.sweepStale = true; $('#sweepStale').hidden = false; }
+}
+
+/* ======================= presets ======================= */
+const PRESETS = {
+  paper: {
+    label: 'Paper §V: DC microgrid on a path',
+    apply() {
+      Object.assign(state, { plantKey: 'microgrid', N: 10, costPreset: 'symmetric', graphType: 'path', K: 10, alpha: 0.1, rrContinue: false, u0: 'zero', M: 20, seed: 1, sweepKs: '10, 25, 50, 100, 200, 300, 500', sweepM: 10 });
+      state.params.microgrid = defaultParams('microgrid');
+      state.strat = { rr_warm: true, rr_cold: true, pg_warm: true, pg_cold: false, pd_warm: true, pd_cold: false, central: true };
+      return { S: [1, 3, 5, 7, 9] };
+    },
+  },
+  ringgrid: {
+    label: 'DC microgrid, 16 sources on a random geometric graph',
+    apply() {
+      Object.assign(state, { plantKey: 'microgrid', N: 16, costPreset: 'random', graphType: 'geometric', K: 10, alpha: 0.1, rrContinue: true, u0: 'zero', M: 20, seed: 1, sweepKs: '5, 10, 20, 50, 100, 200', sweepM: 10 });
+      state.gopt = { cols: 4, radius: 0.27, p: 0.3, gseed: 4, connect: true };
+      state.params.microgrid = defaultParams('microgrid');
+      state.strat = { rr_warm: true, rr_cold: false, pg_warm: true, pg_cold: false, pd_warm: true, pd_cold: false, central: true };
+      return {};
+    },
+  },
+  platformRing: {
+    label: 'Hovering platform, ring of 8 thrusters',
+    apply() {
+      Object.assign(state, { plantKey: 'platform', N: 8, costPreset: 'symmetric', graphType: 'ring', K: 10, alpha: 0.1, rrContinue: false, u0: 'trim', M: 20, seed: 1, sweepKs: '6, 10, 20, 50, 100, 200', sweepM: 8 });
+      state.params.platform = defaultParams('platform');
+      state.strat = { rr_warm: true, rr_cold: true, pg_warm: true, pg_cold: false, pd_warm: true, pd_cold: false, central: true };
+      return {};
+    },
+  },
+  platformPath: {
+    label: 'Hovering platform, path of 8 thrusters',
+    apply() {
+      Object.assign(state, { plantKey: 'platform', N: 8, costPreset: 'symmetric', graphType: 'path', K: 20, alpha: 0.1, rrContinue: false, u0: 'trim', M: 20, seed: 1, sweepKs: '6, 10, 20, 50, 100, 200', sweepM: 8 });
+      state.params.platform = defaultParams('platform');
+      state.strat = { rr_warm: true, rr_cold: false, pg_warm: true, pg_cold: false, pd_warm: true, pd_cold: false, central: true };
+      return {};
+    },
+  },
+  propellerRing: {
+    label: 'Propeller platform (nonlinear thrust), ring of 8',
+    apply() {
+      Object.assign(state, { plantKey: 'propeller', N: 8, costPreset: 'custom', q: [1, 1.5, 2, 2.5, 2.5, 2, 1.5, 1], graphType: 'ring', K: 10, alpha: 0.1, rrContinue: false, u0: 'trim', M: 12, seed: 1, sweepKs: '5, 10, 20, 50, 100', sweepM: 5 });
+      state.params.propeller = defaultParams('propeller');
+      state.strat = { rr_warm: true, rr_cold: false, pg_warm: true, pg_cold: false, pd_warm: true, pd_cold: false, central: true };
+      // all eight core agents: a minimum set (6 agents) also spans, but mixes 25 times more slowly here
+      return { S: [0, 2, 4, 6, 1, 3, 5, 7] };
+    },
+  },
+  remark1b: {
+    label: 'Remark 1: two blocks on a disconnected graph',
+    apply() {
+      Object.assign(state, { plantKey: 'custom', customB: '1 1 0 0\n0 0 1 1', customRefs: '1, -0.5', costPreset: 'custom', q: [1, 3, 2, 5], graphType: 'custom', K: 10, alpha: 0.1, rrContinue: false, u0: 'zero', M: 20, seed: 1, sweepKs: '2, 5, 10, 20, 50, 100', sweepM: 10 });
+      state.params.custom = defaultParams('custom');
+      state.strat = { rr_warm: true, rr_cold: false, pg_warm: true, pg_cold: false, pd_warm: true, pd_cold: false, central: true };
+      state.edges = [[0, 1], [2, 3]];
+      state.pos = [[200, 110], [400, 110], [600, 110], [800, 110]]; state.H = 180;
+      return { S: [0, 2], keepGraph: true };
+    },
+  },
+  remark1a: {
+    label: 'Remark 1: B = [I 1] on a path, condition fails',
+    apply() {
+      Object.assign(state, { plantKey: 'custom', customB: '1 0 0 1\n0 1 0 1\n0 0 1 1', customRefs: '1, -0.5, 0.3', costPreset: 'ramp', graphType: 'path', K: 10, alpha: 0.1, rrContinue: false, u0: 'zero', M: 20, seed: 1, sweepKs: '2, 5, 10, 20, 50, 100', sweepM: 10 });
+      state.params.custom = defaultParams('custom');
+      state.strat = { rr_warm: true, rr_cold: false, pg_warm: true, pg_cold: false, pd_warm: true, pd_cold: false, central: true };
+      return {};
+    },
+  },
+};
+function applyPreset(key) {
+  state.gammaMult = 1;
+  const extra = PRESETS[key].apply() || {};
+  state.entry = []; state.pending = -1; state.clickMode = 'core';
+  state.view.ych = 0; state.view.vch = 0; state.view.inspect = 'rr_warm';
+  if (state.costPreset !== 'custom') state.q = costVector(state.costPreset, currentN(), []);
+  if (!extra.keepGraph) regenGraph();
+  state.results = null; state.sweep = null; state.resultsStale = false; state.sweepStale = false;
+  renderPlantParams(); renderGraphOpts(); renderStratChecks(); syncInputs(); setMode('core');
+  derive();
+  if (extra.S) state.S = extra.S.slice(); else resetSToMin();
+  derive(); if (D.an) D.minInfo = minInfoFor(D.an);
+  $('#qInput').value = state.q.join(', ');
+  renderEntry(); renderGraph(); renderVerdict(); renderGammaHint();
+  $('#staleNote').hidden = true; $('#sweepStale').hidden = true;
+  showResultsEmpty(); showSweepEmpty();
+  updateRunUI();
+}
+
+/* ======================= running ======================= */
+class Cancelled extends Error {}
+let lastYield = 0;
+const tick = () => new Promise(r => setTimeout(r, 0));
+async function maybeYield(tok) {
+  if (performance.now() - lastYield > 28) { await tick(); lastYield = performance.now(); }
+  if (tok.cancelled) throw new Cancelled();
+}
+async function drive(gen, tok) { let it = gen.next(); while (!it.done) { await maybeYield(tok); it = gen.next(); } return it.value; }
+function setProgress(frac, text) {
+  $('#progress').hidden = frac === null;
+  if (frac !== null) { $('#progFill').style.width = (100 * frac).toFixed(1) + '%'; $('#progText').textContent = text; }
+}
+function updateRunUI() {
+  const busy = !!state.run;
+  const blocked = !D || !!D.error || !D.setup;
+  $('#runBtn').textContent = busy && state.run.kind === 'mc' ? 'Stop' : 'Run simulations';
+  $('#runBtn').disabled = (busy && state.run.kind !== 'mc') || (!busy && blocked);
+  $('#runBtn2').disabled = busy || blocked;
+  $('#sweepBtn').textContent = busy && state.run.kind === 'sweep' ? 'Stop' : 'Run the sweep';
+  $('#sweepBtn').disabled = (busy && state.run.kind !== 'sweep') || (!busy && blocked);
+  if (!busy) setProgress(null);
+}
+function makeICs(plant, M, seed) {
+  const rng = mulberry32((seed | 0) * 2654435761 + 7);
+  const ics = [plant.x0Nominal.slice()];
+  for (let m = 1; m < M; m++) ics.push(plant.sampleX0(rng));
+  return ics;
+}
+function simOpts(setup, plant, K) {
+  return { K, alpha: state.alpha, gammaMult: state.gammaMult, rrContinue: state.rrContinue, init: state.u0 === 'trim' ? setup.trim(plant.vdRef) : null };
+}
+function mkEnv(n) { return { lo: new Float64Array(n).fill(Infinity), hi: new Float64Array(n).fill(-Infinity), sum: new Float64Array(n), cnt: new Int32Array(n) }; }
+function envAdd(e, i, v) { if (!Number.isFinite(v)) return; if (v < e.lo[i]) e.lo[i] = v; if (v > e.hi[i]) e.hi[i] = v; e.sum[i] += v; e.cnt[i]++; }
+function gapK(res, k) { const s = res.Jsk[k]; return s > 1e-12 ? 100 * (res.Jk[k] - s) / s : NaN; }
+
+async function runMC() {
+  if (state.run) { state.run.tok.cancelled = true; return; }
+  const d = derive(); if (!d.setup || d.error) return;
+  const tok = { cancelled: false }; state.run = { tok, kind: 'mc' }; updateRunUI();
+  $('#runError').hidden = true;
+  try {
+    const plant = d.plant, setup = d.setup, T = plant.T, ny = plant.ny;
+    const opt = simOpts(setup, plant, state.K);
+    const strats = STRAT_ORDER.filter(s => s === 'central' || state.strat[s]);
+    const ics = makeICs(plant, Math.max(1, Math.min(500, state.M | 0)), state.seed);
+    const env = {}, metrics = {}, nominal = {};
+    for (const s of strats) { env[s] = { y: mkEnv((T + 1) * ny), err: mkEnv(T), gap: mkEnv(T) }; metrics[s] = []; }
+    const centralJ = [];
+    const total = ics.length * strats.length; let done = 0;
+    setProgress(0, `Run 0 of ${total}`);
+    for (let m = 0; m < ics.length; m++) {
+      const nomRes = await drive(simulate(plant, setup, 'central', ics[m], { ...opt, storeU: m === 0 }), tok);
+      for (const s of strats) {
+        const res = s === 'central' ? nomRes : await drive(simulate(plant, setup, s, ics[m], { ...opt, storeU: m === 0 }), tok);
+        const mt = computeMetrics(plant, res, nomRes.diverged ? null : nomRes.Y);
+        metrics[s].push(mt);
+        if (!res.diverged) {
+          const e = env[s];
+          for (let i = 0; i < (T + 1) * ny; i++) envAdd(e.y, i, res.Y[i]);
+          for (let k = 0; k < T; k++) { envAdd(e.err, k, res.inErr[k]); envAdd(e.gap, k, gapK(res, k)); }
+        }
+        if (m === 0) nominal[s] = res;
+        done++; setProgress(done / total, `Run ${done} of ${total}`);
+      }
+      centralJ.push(metrics.central[m].diverged ? NaN : metrics.central[m].J);
+    }
+    const comm = {}; for (const s of strats) comm[s] = commLoad(setup, s, state.K, state.rrContinue);
+    state.results = {
+      plant, strats, show: strats.filter(s => s !== 'central' || state.strat.central), ics, metrics, env, nominal, centralJ, comm,
+      meta: { K: state.K, M: ics.length, N: d.N, S: d.S.slice() },
+    };
+    state.resultsStale = false;
+    state.view.ych = Math.min(state.view.ych, plant.ny - 1); state.view.vch = Math.min(state.view.vch, plant.nv - 1);
+    if (!state.results.show.includes(state.view.inspect)) state.view.inspect = state.results.show[0];
+    renderResults();
+  } catch (e) {
+    if (!(e instanceof Cancelled)) { console.error(e); $('#runError').hidden = false; $('#runError').textContent = 'The simulation stopped with an error: ' + e.message; }
+  } finally { state.run = null; updateRunUI(); }
+}
+
+async function runSweep() {
+  if (state.run) { state.run.tok.cancelled = true; return; }
+  const d = derive(); if (!d.setup || d.error) return;
+  const Ks = [...new Set(parseList(state.sweepKs).map(x => Math.round(x)).filter(x => x >= 1 && x <= 5000))].sort((a, b) => a - b);
+  const strats = STRAT_ORDER.filter(s => s !== 'central' && state.strat[s]);
+  if (!Ks.length || !strats.length) { $('#sweepEmpty').innerHTML = '<p>Enter at least one value of K between 1 and 5000 and select at least one distributed strategy.</p>'; return; }
+  const tok = { cancelled: false }; state.run = { tok, kind: 'sweep' }; updateRunUI();
+  try {
+    const plant = d.plant, setup = d.setup, ny = plant.ny;
+    const ics = makeICs(plant, Math.max(1, Math.min(200, state.sweepM | 0)), state.seed);
+    const total = ics.length * (1 + Ks.length * strats.length); let done = 0;
+    const noms = [];
+    for (const x0 of ics) { noms.push(await drive(simulate(plant, setup, 'central', x0, simOpts(setup, plant, 1)), tok)); done++; setProgress(done / total, `Run ${done} of ${total}`); }
+    const out = {};
+    for (const s of strats) out[s] = { gap: [], err: [], iae: Array.from({ length: ny }, () => []), dev: Array.from({ length: ny }, () => []), div: [] };
+    for (const K of Ks) {
+      const opt = simOpts(setup, plant, K);
+      for (const s of strats) {
+        const acc = { gap: [], err: [], iae: Array.from({ length: ny }, () => []), dev: Array.from({ length: ny }, () => []) }; let div = 0;
+        for (let m = 0; m < ics.length; m++) {
+          const res = await drive(simulate(plant, setup, s, ics[m], opt), tok);
+          const mt = computeMetrics(plant, res, noms[m].diverged ? null : noms[m].Y);
+          if (mt.diverged) div++;
+          else { acc.gap.push(mt.gap); acc.err.push(mt.inErrMax); for (let c = 0; c < ny; c++) { acc.iae[c].push(mt.ch[c].iae); acc.dev[c].push(mt.ch[c].dev); } }
+          done++; setProgress(done / total, `Run ${done} of ${total}`);
+        }
+        const mean = a => { const f = a.filter(Number.isFinite); return f.length ? f.reduce((x, y) => x + y, 0) / f.length : null; };
+        out[s].gap.push(mean(acc.gap)); out[s].err.push(mean(acc.err)); out[s].div.push(div);
+        for (let c = 0; c < ny; c++) { out[s].iae[c].push(mean(acc.iae[c])); out[s].dev[c].push(mean(acc.dev[c])); }
+      }
+    }
+    state.sweep = { plant, Ks, strats, out, M: ics.length };
+    state.sweepStale = false;
+    renderSweep();
+  } catch (e) {
+    if (!(e instanceof Cancelled)) { console.error(e); $('#sweepEmpty').hidden = false; $('#sweepEmpty').innerHTML = '<p>The sweep stopped with an error: ' + esc(e.message) + '</p>'; }
+  } finally { state.run = null; updateRunUI(); }
+}
+
+/* ======================= charts ======================= */
+const charts = {};
+function mkChart(id, cfg) {
+  if (typeof Chart === 'undefined') return;
+  if (charts[id]) charts[id].destroy();
+  const el = $('#' + id), fig = el.closest('figure');
+  el.setAttribute('role', 'img');
+  if (fig) el.setAttribute('aria-label', fig.querySelector('figcaption').textContent.replace(/\s+/g, ' ').trim());
+  charts[id] = new Chart(el, cfg);
+}
+function pow10Tick(v) {
+  const l = Math.log10(v), r = Math.round(l);
+  if (Math.abs(l - r) < 1e-6) return '10' + sup(r);
+  const lead = Math.round(v / 10 ** Math.floor(l));
+  return lead + '×10' + sup(Math.floor(l));
+}
+// decade ticks only, thinned when the axis spans many decades
+function logTicks(ax) {
+  if (!(ax.min > 0) || !(ax.max > 0)) return;
+  const lo = Math.floor(Math.log10(ax.min) + 1e-9), hi = Math.ceil(Math.log10(ax.max) - 1e-9), span = hi - lo;
+  const step = span > 12 ? 4 : span > 6 ? 2 : 1, t = [];
+  for (let e = lo; e <= hi; e++) if (((e % step) + step) % step === 0) t.push({ value: 10 ** e });
+  if (span <= 1) for (let e = lo; e <= hi; e++) for (const m of [2, 5]) { const v = m * 10 ** e; if (v > ax.min && v < ax.max) t.push({ value: v }); }
+  t.sort((x, y) => x.value - y.value);
+  ax.ticks = t.filter(x => x.value >= ax.min * 0.999 && x.value <= ax.max * 1.001);
+}
+function axis(title, type, extra = {}) {
+  const ink3 = cssv('--ink-3'), rule = cssv('--rule');
+  return Object.assign({
+    type, title: { display: !!title, text: title, color: cssv('--ink-2'), font: { size: 12 } },
+    grid: { color: rule, drawTicks: false }, border: { color: cssv('--rule-strong') },
+    ticks: Object.assign({ color: ink3, font: { size: 11 }, padding: 6, maxRotation: 0 }, type === 'logarithmic' ? { callback: pow10Tick, autoSkip: false } : { callback: v => fmt(v, 3) }),
+  }, type === 'logarithmic' ? { afterBuildTicks: logTicks } : {}, extra);
+}
+function baseCfg(type, datasets, xA, yA, opts = {}) {
+  return {
+    type, data: { datasets },
+    options: {
+      animation: false, responsive: true, maintainAspectRatio: false, parsing: false, normalized: true,
+      interaction: opts.interaction || { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: opts.legend !== false, position: 'bottom', labels: { color: cssv('--ink-2'), boxWidth: 18, boxHeight: 2, font: { size: 11.5 }, filter: it => !String(it.text).startsWith('_') } },
+        tooltip: {
+          filter: it => !String(it.dataset.label).startsWith('_'),
+          callbacks: { title: items => items.length ? (opts.xLabel ? opts.xLabel(items[0].parsed.x) : fmt(items[0].parsed.x)) : '', label: it => `${it.dataset.label}: ${fmt(it.parsed.y, 4)}` },
+        },
+      },
+      scales: { x: xA, y: yA },
+      elements: { point: { radius: 0, hitRadius: 4 }, line: { borderWidth: 1.7, tension: 0 } },
+    },
+  };
+}
+function line(label, data, color, extra = {}) { return Object.assign({ label, data, borderColor: color, backgroundColor: color, pointRadius: 0, fill: false, spanGaps: false }, extra); }
+function band(lo, hi, color) {
+  return [
+    line('_lo', lo, 'transparent', { backgroundColor: 'transparent' }),
+    line('_hi', hi, 'transparent', { backgroundColor: hexToRgba(color, 0.16), fill: '-1' }),
+  ];
+}
+function series(n, stride, getX, getY, floor) {
+  const out = [];
+  for (let k = 0; k < n; k += stride) { let y = getY(k); if (floor !== undefined && Number.isFinite(y)) y = Math.max(y, floor); out.push({ x: getX(k), y: Number.isFinite(y) ? y : null }); }
+  return out;
+}
+
+function renderResults() {
+  const R = state.results; if (!R) return;
+  $('#resEmpty').hidden = true; $('#resBody').hidden = false; $('#staleNote').hidden = !state.resultsStale;
+  const pl = R.plant;
+  $('#resMeta').textContent = `${R.meta.M} initial condition${R.meta.M > 1 ? 's' : ''}, K = ${R.meta.K}, horizon ${fmt(pl.T * pl.Te)} s in ${pl.T} samples`;
+  $('#ychSel').innerHTML = pl.yNames.map((n, c) => `<option value="${c}" ${c === state.view.ych ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  $('#ychSel').closest('label').hidden = pl.ny < 2;
+  $('#vchSel').innerHTML = pl.vNames.map((n, c) => `<option value="${c}" ${c === state.view.vch ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  $('#vchSel').hidden = pl.nv < 2;
+  $('#inspSel').innerHTML = R.show.map(s => `<option value="${s}" ${s === state.view.inspect ? 'selected' : ''}>${esc(STRAT[s].name)}</option>`).join('');
+  $('#viewNom').setAttribute('aria-pressed', state.view.mode === 'nominal');
+  $('#viewAll').setAttribute('aria-pressed', state.view.mode === 'all');
+  renderTable(); renderCharts();
+}
+
+function stats(arr) {
+  const f = arr.filter(Number.isFinite);
+  if (!f.length) return { mean: NaN, sd: NaN, n: 0 };
+  const mean = f.reduce((a, b) => a + b, 0) / f.length;
+  const sd = f.length > 1 ? Math.sqrt(f.reduce((a, b) => a + (b - mean) ** 2, 0) / (f.length - 1)) : 0;
+  return { mean, sd, n: f.length };
+}
+function renderTable() {
+  const R = state.results, pl = R.plant, c = state.view.ych, u = pl.yUnits[c];
+  const vu = pl.nv === 1 ? pl.vUnits[0] : '';
+  const cols = [
+    { h: `Tracking IAE<br><span class="muted">${esc(u ? u + ' s' : 's')}</span>`, f: m => m.ch[c].iae },
+    { h: `Overshoot<br><span class="muted">${esc(u || '–')}</span>`, f: m => m.ch[c].overshoot },
+    { h: `Settling time<br><span class="muted">s, band ±${fmt(pl.band[c])}</span>`, f: m => m.ch[c].settle, flag: ms => ms.some(m => !m.diverged && !m.ch[c].settled) },
+    { h: `Deviation from nominal loop<br><span class="muted">RMS, ${esc(u || '–')}</span>`, f: m => m.ch[c].dev },
+    { h: `Max plant-input error<br><span class="muted">${esc(vu || 'norm')}</span>`, f: m => m.inErrMax },
+    { h: 'Accumulated cost <span class="m">J</span>', f: m => m.J },
+    { h: 'Gap to optimal allocation<br><span class="muted">(<span class="m">J</span> − <span class="m">J</span>*)/<span class="m">J</span>*, %</span>', f: m => m.gap, zeroTol: 1e-9 },
+    { h: 'Cost against centralized<br><span class="muted">%</span>', f: (m, i) => 100 * (m.J - R.centralJ[i]) / R.centralJ[i], zeroTol: 1e-9 },
+    { h: 'Scalars sent<br><span class="muted">per period</span>', comm: true },
+  ];
+  let html = '<thead><tr><th>Strategy</th>' + cols.map(x => `<th>${x.h}</th>`).join('') + '</tr></thead><tbody>';
+  for (const s of R.show) {
+    const ms = R.metrics[s], nd = ms.filter(m => m.diverged).length;
+    html += `<tr><td class="name" title="${esc(STRAT_HINT[s])}"><i class="swatch${s === 'central' ? ' dash' : ''}" style="color:var(${STRAT[s].css})"></i>${esc(STRAT[s].name)}${nd ? `<span class="divg">${nd} of ${ms.length} runs left the safe region</span>` : ''}</td>`;
+    for (const col of cols) {
+      if (col.comm) { html += `<td>${Number.isFinite(R.comm[s]) ? fmt(R.comm[s], 4) : '–'}</td>`; continue; }
+      const vals = ms.map((m, i) => m.diverged ? NaN : col.f(m, i));
+      const st = stats(vals);
+      if (col.zeroTol && Math.abs(st.mean) < col.zeroTol) { st.mean = 0; if (st.sd < col.zeroTol) st.sd = 0; }
+      const pre = col.flag && col.flag(ms) ? '≥ ' : '';
+      html += `<td>${st.n ? pre + fmt(st.mean) : '–'}${st.n > 1 ? `<span class="sd">± ${fmt(st.sd, 2)}</span>` : ''}</td>`;
+    }
+    html += '</tr>';
+  }
+  $('#sumTable').innerHTML = html + '</tbody>';
+  $('#sumFoot').innerHTML = `Mean ± standard deviation over ${R.meta.M} initial condition${R.meta.M > 1 ? 's' : ''}. The nominal loop is the plant driven exactly by <span class="m">v</span> = <span class="m">v</span><sub>d</sub> one sample late, which is what the centralized optimum produces; anytime-feasible allocators track it to machine precision. <span class="m">J</span>* is the optimal cost of the inputs each strategy actually applied, so the gap isolates allocation quality from constraint violation, as in Fig. 5. A run leaves the safe region when ${esc(pl.badDesc)}; such runs are excluded from the averages. Scalars sent per period count collection and redistribution messages for the round-robin method, gradient collection and increment messages for the parallel gradient, and the λ, <span class="m">z</span> exchanges for primal–dual (Remark 4).${pl.act ? ' Here the allocators exchange thrusts <span class="m">w</span><sub>i</sub> and send rotor speeds <span class="m">ψ</span><sup>−1</sup>(<span class="m">w</span><sub>i</sub>); the plant-input error is computed from the speeds actually applied, and <span class="m">J</span>* from a centralized Newton solve.' : ''}`;
+}
+
+function renderCharts() {
+  const R = state.results; if (!R) return;
+  const pl = R.plant, T = pl.T, Te = pl.Te, ny = pl.ny, nv = pl.nv, c = state.view.ych, all = state.view.mode === 'all';
+  const stride = Math.max(1, Math.ceil((T + 1) / 1200));
+  const tX = k => k * Te;
+  const xA = () => axis('Time (s)', 'linear', { min: 0, max: T * Te });
+  const xl = x => `t = ${fmt(x, 4)} s`;
+  const ink3 = cssv('--ink-3');
+  const showS = R.show;
+
+  // output
+  {
+    const ds = [];
+    for (const s of showS) {
+      const col = stratColor(s), dash = STRAT[s].dash || [];
+      if (all) {
+        const e = R.env[s].y;
+        ds.push(...band(series(T + 1, stride, tX, k => e.cnt[k * ny + c] ? e.lo[k * ny + c] : NaN), series(T + 1, stride, tX, k => e.cnt[k * ny + c] ? e.hi[k * ny + c] : NaN), col));
+        ds.push(line(STRAT[s].name, series(T + 1, stride, tX, k => e.cnt[k * ny + c] ? e.sum[k * ny + c] / e.cnt[k * ny + c] : NaN), col, { borderDash: dash }));
+      } else ds.push(line(STRAT[s].name, series(T + 1, stride, tX, k => R.nominal[s].Y[k * ny + c]), col, { borderDash: dash }));
+    }
+    ds.push(line('Reference', [{ x: 0, y: pl.yr[c] }, { x: T * Te, y: pl.yr[c] }], ink3, { borderDash: [2, 3], borderWidth: 1.2 }));
+    $('#capOut').textContent = pl.yNames[c];
+    $('#capOutS').textContent = all ? 'band: range over initial conditions, line: mean' : 'nominal initial condition';
+    mkChart('c-out', baseCfg('line', ds, xA(), axis(`${pl.ySym[c]}${pl.yUnits[c] ? ' (' + pl.yUnits[c] + ')' : ''}`, 'linear'), { xLabel: xl }));
+  }
+  // plant-input error
+  {
+    const ds = [], floor = 1e-16;
+    for (const s of showS) {
+      const col = stratColor(s), dash = STRAT[s].dash || [];
+      if (all) {
+        const e = R.env[s].err;
+        ds.push(...band(series(T, stride, tX, k => e.cnt[k] ? e.lo[k] : NaN, floor), series(T, stride, tX, k => e.cnt[k] ? e.hi[k] : NaN, floor), col));
+        ds.push(line(STRAT[s].name, series(T, stride, tX, k => e.cnt[k] ? e.sum[k] / e.cnt[k] : NaN, floor), col, { borderDash: dash }));
+      } else ds.push(line(STRAT[s].name, series(T, stride, tX, k => R.nominal[s].inErr[k], floor), col, { borderDash: dash }));
+    }
+    $('#capErrS').textContent = 'floored at 10⁻¹⁶';
+    mkChart('c-err', baseCfg('line', ds, xA(), axis(nv === 1 ? `|error| (${pl.vUnits[0]})` : 'norm of error', 'logarithmic', { min: 1e-16 }), { xLabel: xl }));
+  }
+  // instantaneous gap
+  {
+    const ds = [], floor = 1e-10;
+    for (const s of showS) {
+      if (s === 'central') continue;
+      const col = stratColor(s);
+      if (all) {
+        const e = R.env[s].gap;
+        ds.push(...band(series(T, stride, tX, k => e.cnt[k] ? e.lo[k] : NaN, floor), series(T, stride, tX, k => e.cnt[k] ? e.hi[k] : NaN, floor), col));
+        ds.push(line(STRAT[s].name, series(T, stride, tX, k => e.cnt[k] ? e.sum[k] / e.cnt[k] : NaN, floor), col));
+      } else ds.push(line(STRAT[s].name, series(T, stride, tX, k => gapK(R.nominal[s], k), floor), col));
+    }
+    $('#capGapS').textContent = '(J(u) − J*(Bu)) / J*(Bu), floored at 10⁻¹⁰ %';
+    mkChart('c-gap', baseCfg('line', ds, xA(), axis('gap (%)', 'logarithmic'), { xLabel: xl }));
+  }
+  renderScatter(); renderInspect();
+}
+
+function renderScatter() {
+  const R = state.results; if (!R) return;
+  const c = state.view.ych, key = state.view.scX, pl = R.plant;
+  const ds = [];
+  const getX = m => key === 'iae' ? m.ch[c].iae : key === 'dev' ? Math.max(m.ch[c].dev, 1e-16) : Math.max(m.inErrMax, 1e-16);
+  for (const s of R.show) {
+    if (s === 'central') continue;
+    const col = stratColor(s);
+    const pts = R.metrics[s].filter(m => !m.diverged).map(m => ({ x: getX(m), y: Math.max(m.gap, 1e-10) }));
+    ds.push({ label: STRAT[s].name, data: pts, borderColor: col, backgroundColor: hexToRgba(col, 0.55), pointRadius: 3.5, pointHoverRadius: 5, showLine: false });
+  }
+  const xt = key === 'iae' ? `Tracking IAE of ${pl.ySym[c]}` : key === 'dev' ? `RMS deviation of ${pl.ySym[c]} from nominal (floored at 10⁻¹⁶)` : 'Max plant-input error (floored at 10⁻¹⁶)';
+  const cfg = baseCfg('scatter', ds, axis(xt, key === 'iae' ? 'linear' : 'logarithmic'), axis('gap to optimal allocation (%)', 'logarithmic'), { interaction: { mode: 'nearest', intersect: true } });
+  cfg.options.plugins.tooltip.callbacks = { title: () => '', label: it => `${it.dataset.label}: x = ${fmt(it.parsed.x)}, gap = ${fmt(it.parsed.y)} %` };
+  mkChart('c-sc', cfg);
+}
+
+function renderInspect() {
+  const R = state.results; if (!R) return;
+  const pl = R.plant, T = pl.T, Te = pl.Te, nv = pl.nv, N = R.meta.N, s = state.view.inspect, res = R.nominal[s];
+  if (!res) return;
+  const stride = Math.max(1, Math.ceil(T / 1200)), tX = k => k * Te, xl = x => `t = ${fmt(x, 4)} s`;
+  const vc = state.view.vch, col = stratColor(s);
+  const xA = () => axis('Time (s)', 'linear', { min: 0, max: T * Te });
+  const ds = [
+    line('Demand computed at k', series(T, stride, tX, k => res.VD[k * nv + vc]), cssv('--ink-3'), { borderDash: [5, 4], borderWidth: 1.4 }),
+    line('Applied during k', series(T, stride, tX, k => res.V[k * nv + vc]), col),
+  ];
+  mkChart('c-vin', baseCfg('line', ds, xA(), axis(`${pl.vSym[vc]}${pl.vUnits[vc] ? ' (' + pl.vUnits[vc] + ')' : ''}`, 'linear'), { xLabel: xl }));
+  // actuator inputs
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+  const uds = [];
+  for (let i = 0; i < N; i++) {
+    const hue = (205 + i * 360 / N) % 360, c2 = `hsl(${hue.toFixed(0)}, 52%, ${dark ? 66 : 42}%)`;
+    uds.push(line(`${pl.uSym || 'u'}${i + 1}`, series(T, stride, tX, k => res.U ? res.U[k * N + i] : NaN), c2, { borderWidth: 1.3 }));
+  }
+  $('#capU').textContent = STRAT[s].name;
+  $('#capUTitle').innerHTML = pl.uName ? `${esc(pl.uName)}s <span class="m">${esc(pl.uSym)}</span><sub>i</sub>` : 'Actuator inputs <span class="m">u</span><sub>i</sub>';
+  mkChart('c-u', baseCfg('line', uds, xA(), axis(pl.uName ? `${pl.uSym}_i (${pl.uUnit})` : 'u_i', 'linear'), { xLabel: xl, legend: N <= 12 }));
+}
+
+function renderSweep() {
+  const W = state.sweep; if (!W) return;
+  $('#sweepEmpty').hidden = true; $('#sweepFig').hidden = false; $('#sweepStale').hidden = !state.sweepStale;
+  const key = state.view.sweepMetric, c = Math.min(state.view.ych, W.plant.ny - 1), log = state.view.sweepLog;
+  const titles = { gap: 'Gap to optimal allocation (%)', err: 'Max plant-input error', iae: `Tracking IAE of ${W.plant.ySym[c]}`, dev: `RMS deviation of ${W.plant.ySym[c]} from the nominal loop` };
+  const ds = [];
+  const notes = [];
+  for (const s of W.strats) {
+    const o = W.out[s], col = stratColor(s);
+    const vals = key === 'gap' ? o.gap : key === 'err' ? o.err : o[key][c];
+    const floor = log ? (key === 'gap' ? 1e-10 : 1e-16) : undefined;
+    ds.push(line(STRAT[s].name, W.Ks.map((K, t) => ({ x: K, y: vals[t] === null ? null : (floor !== undefined ? Math.max(vals[t], floor) : vals[t]) })), col, { pointRadius: 3.5, pointHoverRadius: 5, borderWidth: 1.8 }));
+    const dv = o.div.map((n, t) => n ? `K = ${W.Ks[t]}: ${n}` : null).filter(Boolean);
+    if (dv.length) notes.push(`${STRAT[s].name} left the safe region in some runs (${dv.join('; ')} of ${W.M})`);
+  }
+  $('#capSweep').textContent = titles[key];
+  $('#capSweepS').textContent = `mean over ${W.M} initial condition${W.M > 1 ? 's' : ''}` + (notes.length ? '. ' + notes.join('. ') : '');
+  const xs = axis('Iterations per sampling period K', W.Ks.length > 1 ? 'logarithmic' : 'linear', {
+    ticks: { color: cssv('--ink-3'), font: { size: 11 }, callback: v => String(Math.round(v)), autoSkip: false, maxRotation: 0 },
+    afterBuildTicks: ax => { ax.ticks = W.Ks.map(v => ({ value: v })); },
+  });
+  const cfg = baseCfg('line', ds, xs, axis(titles[key], log ? 'logarithmic' : 'linear'), { xLabel: x => `K = ${x}`, interaction: { mode: 'nearest', intersect: false, axis: 'x' } });
+  mkChart('c-sweep', cfg);
+}
+function showResultsEmpty() { $('#resEmpty').hidden = false; $('#resBody').hidden = true; $('#resMeta').textContent = ''; for (const k of ['c-out', 'c-err', 'c-gap', 'c-sc', 'c-vin', 'c-u']) if (charts[k]) { charts[k].destroy(); delete charts[k]; } }
+function showSweepEmpty() {
+  $('#sweepEmpty').hidden = false; $('#sweepFig').hidden = true;
+  $('#sweepEmpty').innerHTML = '<p>The sweep reruns the closed loop for several iteration budgets <span class="m">K</span>, the analogue of Fig. 5 for the current settings.</p>';
+  if (charts['c-sweep']) { charts['c-sweep'].destroy(); delete charts['c-sweep']; }
+}
+
+/* ======================= wiring ======================= */
+function setMode(m) {
+  state.clickMode = m; state.pending = -1;
+  $('#modeCore').setAttribute('aria-pressed', m === 'core');
+  $('#modeEdges').setAttribute('aria-pressed', m === 'edges');
+  renderGraph();
+}
+function wire() {
+  const sel = $('#preset');
+  sel.innerHTML = Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${esc(p.label)}</option>`).join('');
+  sel.addEventListener('change', () => applyPreset(sel.value));
+  $('#plantSel').innerHTML = Object.entries(PLANT_DEFS).map(([k, d]) => `<option value="${k}">${esc(d.label)}</option>`).join('');
+  $('#plantSel').addEventListener('change', e => {
+    state.plantKey = e.target.value;
+    const def = PLANT_DEFS[state.plantKey];
+    if (def.hasN) state.N = def.defN;
+    state.alpha = def.alpha; state.u0 = def.u0;
+    renderPlantParams(); syncInputs();
+    changed({ nChanged: true });
+  });
+  $('#nInput').addEventListener('change', e => {
+    const v = Math.round(parseFloat(e.target.value));
+    if (!(v >= 2 && v <= 40)) { e.target.classList.add('bad'); return; }
+    e.target.classList.remove('bad'); state.N = v; changed({ nChanged: true });
+  });
+  $('#customB').addEventListener('change', e => { const before = currentN(); state.customB = e.target.value; const after = currentN(); changed({ nChanged: true, structural: before === after }); });
+  $('#customRefs').addEventListener('change', e => { state.customRefs = e.target.value; changed({ soft: true }); });
+  $('#costPreset').addEventListener('change', e => { state.costPreset = e.target.value; state.q = costVector(state.costPreset, currentN() || state.q.length, state.q); changed({ soft: true }); });
+  $('#qInput').addEventListener('change', e => {
+    const v = parseList(e.target.value), N = currentN();
+    if (v.length !== N || v.some(x => !(x > 0))) { e.target.classList.add('bad'); return; }
+    e.target.classList.remove('bad'); state.q = v; state.costPreset = 'custom'; $('#costPreset').value = 'custom'; changed({ soft: true });
+  });
+  $('#graphSel').addEventListener('change', e => { state.graphType = e.target.value; renderGraphOpts(); changed({ graph: true }); });
+  $('#kInput').addEventListener('change', e => { const v = Math.round(parseFloat(e.target.value)); if (!(v >= 1 && v <= 5000)) { e.target.classList.add('bad'); return; } e.target.classList.remove('bad'); state.K = v; changed({ soft: true }); });
+  $('#u0Sel').addEventListener('change', e => { state.u0 = e.target.value; changed({ soft: true }); });
+  $('#rrCont').addEventListener('change', e => { state.rrContinue = e.target.checked; changed({ soft: true }); });
+  $('#alphaInput').addEventListener('change', e => { const v = parseFloat(e.target.value); if (!(v > 0)) { e.target.classList.add('bad'); return; } e.target.classList.remove('bad'); state.alpha = v; $('#tuneMsg').textContent = ''; changed({ soft: true }); });
+  $('#gammaInput').addEventListener('change', e => { const v = parseFloat(e.target.value); if (!(v > 0)) { e.target.classList.add('bad'); return; } e.target.classList.remove('bad'); state.gammaMult = v; changed({ soft: true }); });
+  $('#tuneBtn').addEventListener('click', () => {
+    if (!D || !D.setup) return;
+    const r = tuneAlpha(D.setup, D.plant.vdRef, 500);
+    if (r) { state.alpha = r.alpha; $('#alphaInput').value = r.alpha; $('#tuneMsg').textContent = `Set to ${r.alpha}: from zero, 500 iterations at the steady-state demand end ${fmt(100 * r.err, 2)} % away from u⋆.`; changed({ soft: true }); }
+    else $('#tuneMsg').textContent = 'No tested step size between 0.002 and 0.4 converged.';
+  });
+  $('#mInput').addEventListener('change', e => { const v = Math.round(parseFloat(e.target.value)); if (!(v >= 1 && v <= 500)) { e.target.classList.add('bad'); return; } e.target.classList.remove('bad'); state.M = v; changed({ soft: true }); });
+  $('#seedInput').addEventListener('change', e => { const v = Math.round(parseFloat(e.target.value)); if (!Number.isFinite(v)) return; state.seed = v; changed({ soft: true }); });
+  $('#modeCore').addEventListener('click', () => setMode('core'));
+  $('#modeEdges').addEventListener('click', () => setMode('edges'));
+  $('#sMin').addEventListener('click', () => { resetSToMin(); changed({ soft: true }); });
+  $('#sAll').addEventListener('click', () => { if (D && D.an) { state.S = D.an.core.slice(); changed({ soft: true }); } });
+  $('#sClear').addEventListener('click', () => { state.S = []; changed({ soft: true }); });
+  $('#sOrder').addEventListener('change', e => {
+    const N = D ? D.N : 0;
+    const v = parseList(e.target.value).map(x => Math.round(x) - 1);
+    if (v.some(i => !(i >= 0 && i < N))) { e.target.classList.add('bad'); return; }
+    e.target.classList.remove('bad'); state.S = [...new Set(v)]; changed({ soft: true });
+  });
+  const svg = $('#graphSvg');
+  svg.addEventListener('click', e => { const g = e.target.closest('.node'); if (g) onNodeActivate(parseInt(g.dataset.i, 10)); });
+  svg.addEventListener('keydown', e => {
+    const g = e.target.closest && e.target.closest('.node');
+    if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const i = parseInt(g.dataset.i, 10); onNodeActivate(i); const again = svg.querySelector(`.node[data-i="${i}"]`); if (again) again.focus(); }
+  });
+  $('#runBtn').addEventListener('click', runMC);
+  $('#runBtn2').addEventListener('click', runMC);
+  $('#sweepBtn').addEventListener('click', runSweep);
+  $('#ychSel').addEventListener('change', e => { state.view.ych = parseInt(e.target.value, 10); renderTable(); renderCharts(); if (state.sweep) renderSweep(); });
+  $('#vchSel').addEventListener('change', e => { state.view.vch = parseInt(e.target.value, 10); renderInspect(); });
+  $('#inspSel').addEventListener('change', e => { state.view.inspect = e.target.value; renderInspect(); });
+  $('#viewNom').addEventListener('click', () => { state.view.mode = 'nominal'; renderResults(); });
+  $('#viewAll').addEventListener('click', () => { state.view.mode = 'all'; renderResults(); });
+  $('#scX').addEventListener('change', e => { state.view.scX = e.target.value; renderScatter(); });
+  $('#sweepKs').addEventListener('change', e => { state.sweepKs = e.target.value; });
+  $('#sweepM').addEventListener('change', e => { const v = Math.round(parseFloat(e.target.value)); if (v >= 1 && v <= 200) state.sweepM = v; });
+  $('#sweepMetric').addEventListener('change', e => { state.view.sweepMetric = e.target.value; renderSweep(); });
+  $('#sweepLog').addEventListener('change', e => { state.view.sweepLog = e.target.checked; renderSweep(); });
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  const rerender = () => { if (state.results) renderCharts(); if (state.sweep) renderSweep(); };
+  if (mq.addEventListener) mq.addEventListener('change', rerender);
+  new MutationObserver(rerender).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+}
+
+function boot() {
+  if (typeof Chart === 'undefined') {
+    document.querySelector('main').insertAdjacentHTML('afterbegin', '<div class="note warn">The charting library did not load, so results cannot be plotted. Reload the page to try again.</div>');
+  } else {
+    Chart.defaults.font.family = cssv('--sans') || 'sans-serif';
+  }
+  wire();
+  applyPreset('paper');
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+
+</script>
+</body>
+</html>

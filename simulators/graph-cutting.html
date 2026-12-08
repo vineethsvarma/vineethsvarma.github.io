@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Steering opinions by cutting links</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #e9edf1; --panel: #f7f9fb; --canvas: #fbfcfd; --ink: #1b2330; --muted: #5a6676; --rule: #cfd6de;
+  --accent: #96590b; --accent-ink: #ffffff; --accent-soft: rgba(150, 89, 11, .12);
+  --pos: #1e9b57; --pos-ink: #0f6235; --neg: #2c63c8; --neg-ink: #173f87; --neu: #ffffff; --neu-ink: #7a8594;
+  --cut: #d23b3b; --kept: #2b3442; --idle: #a7b1bd; --grid: rgba(44, 99, 200, .07);
+  --ok: #1e7f4a; --bad: #b42d2d;
+  --sans: "Source Sans 3", "Source Sans Pro", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --serif: "Source Serif 4", "Source Serif Pro", Georgia, "Times New Roman", serif;
+  color-scheme: light;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14191f; --panel: #1b2129; --canvas: #182028; --ink: #e5e9ef; --muted: #9ba6b4; --rule: #2f3946;
+    --accent: #e3a443; --accent-ink: #1b1408; --accent-soft: rgba(227, 164, 67, .16);
+    --pos: #36b86e; --pos-ink: #9fe3bd; --neg: #4f86e6; --neg-ink: #b9cff7; --neu: #ffffff; --neu-ink: #b9c2cc;
+    --cut: #f06464; --kept: #d6dde6; --idle: #556170; --grid: rgba(120, 160, 230, .07);
+    --ok: #4fc684; --bad: #f07a7a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14191f; --panel: #1b2129; --canvas: #182028; --ink: #e5e9ef; --muted: #9ba6b4; --rule: #2f3946;
+  --accent: #e3a443; --accent-ink: #1b1408; --accent-soft: rgba(227, 164, 67, .16);
+  --pos: #36b86e; --pos-ink: #9fe3bd; --neg: #4f86e6; --neg-ink: #b9cff7; --neu: #ffffff; --neu-ink: #b9c2cc;
+  --cut: #f06464; --kept: #d6dde6; --idle: #556170; --grid: rgba(120, 160, 230, .07);
+  --ok: #4fc684; --bad: #f07a7a; color-scheme: dark;
+}
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--sans); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.wrap { max-width: 1320px; margin: 0 auto; padding: 28px 24px 40px; }
+header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; align-items: end; margin-bottom: 22px; }
+h1 { font: 600 clamp(28px, 4vw, 40px)/1.1 var(--serif); letter-spacing: -.01em; margin: 0; }
+.lede { grid-column: 1 / -1; max-width: 74ch; margin: 0; color: var(--muted); }
+.lede em, .math { font-family: var(--serif); font-style: italic; }
+
+.layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 20px; align-items: start; }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; }
+.setup { padding: 6px 18px 18px; }
+.step { padding: 14px 0 16px; border-bottom: 1px solid var(--rule); }
+.step:last-of-type { border-bottom: 0; }
+.step h2 { display: flex; gap: 10px; align-items: baseline; font: 600 17px/1.3 var(--sans); margin: 0 0 10px; }
+.step h2 .num { font: 600 15px/1 var(--serif); color: var(--accent); min-width: 1ch; }
+.hint { font-size: 14px; color: var(--muted); margin: 6px 0 0; }
+label.field { display: grid; grid-template-columns: 1fr 88px; align-items: center; gap: 10px; font-size: 15px; margin-top: 8px; }
+select, input[type=number] { width: 100%; padding: 7px 9px; border: 1px solid var(--rule); border-radius: 6px; background: var(--canvas); }
+select { padding-right: 6px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+.btn { border: 1px solid var(--rule); background: var(--canvas); border-radius: 6px; padding: 6px 11px; cursor: pointer; font-size: 15px; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn[disabled] { opacity: .45; cursor: default; }
+.inline-num { width: 64px !important; }
+.lam-row { display: grid; grid-template-columns: 1fr 76px; gap: 12px; align-items: center; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.presets { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--rule); border-radius: 999px; padding: 2px 11px; background: transparent; cursor: pointer; font-size: 14px; }
+.chip[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }
+.regime { font-size: 14px; color: var(--muted); margin: 8px 0 0; }
+
+.result { margin-top: 14px; padding: 14px 16px; border-radius: 8px; background: var(--canvas); border: 1px solid var(--rule); }
+.result .headline { font: 600 20px/1.25 var(--serif); margin: 0 0 6px; }
+.result.ok .headline { color: var(--ok); }
+.result.bad .headline { color: var(--bad); }
+.result p { margin: 6px 0 0; font-size: 14.5px; }
+.result dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 8px 0 0; font-size: 14.5px; }
+.result dt { color: var(--muted); }
+.result dd { margin: 0; }
+
+.stage { padding: 14px 16px 16px; min-width: 0; }
+.stage-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.clock { font: 500 30px/1 var(--serif); }
+.clock .of { font-size: 17px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--muted); align-items: center; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1.2px solid; }
+.dot.p { background: var(--pos); border-color: var(--pos-ink); }
+.dot.z { background: var(--neu); border-color: var(--neu-ink); }
+.dot.n { background: var(--neg); border-color: var(--neg-ink); }
+.ln { width: 22px; height: 0; display: inline-block; border-top: 2.4px solid var(--kept); }
+.ln.cut { border-top: 2.4px dotted var(--cut); }
+.view { margin-top: 10px; border-radius: 8px; border: 1px solid var(--rule); overflow: hidden;
+  background-color: var(--canvas);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px; }
+.view svg { display: block; width: 100%; height: auto; max-height: 62vh; }
+.view svg .agent { cursor: pointer; }
+.caption { margin: 10px 0 0; font-size: 15px; min-height: 1.5em; }
+.transport { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 10px; }
+.transport .btns { display: flex; gap: 6px; }
+.transport .btn { width: 40px; padding: 6px 0; text-align: center; }
+
+.sheet { margin-top: 20px; padding: 14px 16px 16px; }
+.sheet h2 { font: 600 17px/1.3 var(--sans); margin: 0; }
+.sheet .hint { margin-top: 2px; }
+.film { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; margin-top: 12px; }
+.frame { border: 1px solid var(--rule); border-radius: 6px; background: var(--canvas); padding: 4px 4px 2px; cursor: pointer; text-align: left; }
+.frame svg { display: block; width: 100%; height: auto; }
+.frame .t { font-size: 13px; color: var(--muted); padding: 2px 3px 1px; display: flex; justify-content: space-between; }
+.frame[aria-current=true] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.frame[aria-current=true] .t { color: var(--ink); font-weight: 600; }
+.empty { color: var(--muted); font-size: 15px; margin: 12px 0 0; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .wrap { padding: 18px 14px 32px; }
+  .film { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<a href="../simulators.html" style="position:fixed;left:12px;bottom:12px;z-index:2147483647;font:500 13px/1 system-ui,sans-serif;padding:8px 12px;border-radius:999px;background:rgba(20,30,45,.85);color:#fff;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25)">&larr; All simulators</a>
+<div class="wrap">
+  <header>
+    <h1>Steering opinions by cutting links</h1>
+    <p class="lede">Each agent holds an opinion +1, 0 or −1 and, at every step, takes the sign of its own opinion weighted by the self-confidence <em>λ</em> plus the opinions of its neighbors. The controller cannot change opinions: it can only remove links, step by step. Pick a network, click agents to set their initial opinions, and follow how the network is steered to consensus on +1.</p>
+  </header>
+
+  <div class="layout">
+    <aside class="panel setup" aria-label="Setup">
+      <section class="step">
+        <h2><span class="num">1</span>Network</h2>
+        <label class="field" style="grid-template-columns: 1fr;"><select id="preset" aria-label="Network"></select></label>
+        <div id="params"></div>
+        <div class="row"><button class="btn" id="regen" type="button">Draw a new random network</button></div>
+      </section>
+      <section class="step">
+        <h2><span class="num">2</span>Initial opinions</h2>
+        <p class="hint" style="margin-top:0">Click an agent to cycle its opinion: −1, then +1, then 0.</p>
+        <div class="row">
+          <button class="btn" id="allneg" type="button">Set all to −1</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="randseeds" type="button">Place random seeds</button>
+          <input class="inline-num" type="number" id="kseeds" min="1" max="200" value="3" aria-label="Number of random seeds">
+        </div>
+        <div class="row">
+          <button class="btn" id="randpairs" type="button">Place random seed pairs</button>
+          <input class="inline-num" type="number" id="kpairs" min="1" max="100" value="2" aria-label="Number of random seed pairs">
+        </div>
+      </section>
+      <section class="step">
+        <h2><span class="num">3</span>Self-confidence <span class="math">λ</span></h2>
+        <div class="lam-row">
+          <input type="range" id="lam" min="0.05" max="4" step="0.05" value="1" aria-label="Self-confidence lambda">
+          <input type="number" id="lamnum" min="0.05" max="10" step="0.05" value="1" aria-label="Self-confidence lambda value">
+        </div>
+        <div class="presets" role="group" aria-label="Typical values">
+          <button class="chip" type="button" data-lam="0.5">λ = ½</button>
+          <button class="chip" type="button" data-lam="1">λ = 1</button>
+          <button class="chip" type="button" data-lam="1.5">λ = 1.5</button>
+          <button class="chip" type="button" data-lam="2.5">λ = 2.5</button>
+        </div>
+        <p class="regime" id="regime"></p>
+      </section>
+      <div class="result" id="result" aria-live="polite"></div>
+    </aside>
+
+    <main class="panel stage">
+      <div class="stage-top">
+        <div class="clock" id="clock">t = 0</div>
+        <div class="legend" aria-label="Legend">
+          <span><i class="dot p"></i>+1</span><span><i class="dot z"></i>0</span><span><i class="dot n"></i>−1</span>
+          <span><i class="ln"></i>link kept in this step</span><span><i class="ln cut"></i>link removed</span>
+        </div>
+      </div>
+      <div class="view" id="view"></div>
+      <p class="caption" id="caption"></p>
+      <div class="transport">
+        <div class="btns">
+          <button class="btn" id="first" type="button" aria-label="First step">⏮</button>
+          <button class="btn" id="prev" type="button" aria-label="Previous step">◀</button>
+          <button class="btn primary" id="play" type="button" aria-label="Play">▶</button>
+          <button class="btn" id="next" type="button" aria-label="Next step">▶︎|</button>
+        </div>
+        <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Time step">
+      </div>
+    </main>
+  </div>
+
+  <section class="panel sheet" aria-label="All time steps">
+    <h2>Every step</h2>
+    <p class="hint">Each frame shows the opinions at time <span class="math">t</span> and the links kept or removed during the following step. Click a frame to open it.</p>
+    <div class="film" id="film"></div>
+  </section>
+</div>
+<script>
+// ===================================================================== core
+// Graph: {n, edges:[[u,v]], adj:[[{v,e}]], pos:[{x,y}], eid:Map}
+const KEY = (u, v) => (u < v ? u * 100003 + v : v * 100003 + u);
+
+function makeGraph(n, edgeList, pos) {
+  const seen = new Set(), edges = [];
+  for (const [a, b] of edgeList) {
+    if (a === b) continue;
+    const k = KEY(a, b);
+    if (seen.has(k)) continue;
+    seen.add(k); edges.push([Math.min(a, b), Math.max(a, b)]);
+  }
+  const adj = Array.from({ length: n }, () => []);
+  const eid = new Map();
+  edges.forEach(([u, v], e) => { adj[u].push({ v, e }); adj[v].push({ v: u, e }); eid.set(KEY(u, v), e); });
+  return { n, edges, adj, pos, eid };
+}
+const edgeId = (G, a, b) => G.eid.get(KEY(a, b));
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ------------------------------------------------------------------- BFS tools
+function multiBFS(G, sources) {
+  const dist = new Array(G.n).fill(Infinity), order = [], q = [];
+  for (const s of sources) if (dist[s] === Infinity) { dist[s] = 0; q.push(s); }
+  for (let h = 0; h < q.length; h++) {
+    const u = q[h]; order.push(u);
+    for (const { v } of G.adj[u]) if (dist[v] === Infinity) { dist[v] = dist[u] + 1; q.push(v); }
+  }
+  return { dist, order };
+}
+function components(G) {
+  const comp = new Array(G.n).fill(-1), list = [];
+  for (let s = 0; s < G.n; s++) {
+    if (comp[s] >= 0) continue;
+    const id = list.length, members = [s]; comp[s] = id;
+    for (let h = 0; h < members.length; h++)
+      for (const { v } of G.adj[members[h]]) if (comp[v] < 0) { comp[v] = id; members.push(v); }
+    list.push(members);
+  }
+  return { comp, list };
+}
+function giantComponent(n, edgeList, pos) {
+  const G = makeGraph(n, edgeList, pos);
+  const { list } = components(G);
+  const big = list.reduce((a, b) => (b.length > a.length ? b : a));
+  const map = new Map(big.map((v, i) => [v, i]));
+  return makeGraph(big.length,
+    G.edges.filter(([u, v]) => map.has(u) && map.has(v)).map(([u, v]) => [map.get(u), map.get(v)]),
+    pos ? big.map(v => pos[v]) : null);
+}
+// light-cone lower bound: max distance to the positive agents (Infinity if a component has none)
+function lowerBound(G, x) {
+  const P = []; for (let i = 0; i < G.n; i++) if (x[i] === 1) P.push(i);
+  if (!P.length) return Infinity;
+  const { dist } = multiBFS(G, P);
+  return Math.max(...dist);
+}
+
+// ------------------------------------------------------------------- dynamics
+function stepState(G, x, kept, lam) {
+  const m = new Float64Array(G.n);
+  for (const e of kept) { const [u, v] = G.edges[e]; m[u] += x[v]; m[v] += x[u]; }
+  const y = new Array(G.n);
+  for (let i = 0; i < G.n; i++) { const s = lam * x[i] + m[i]; y[i] = s > 1e-9 ? 1 : s < -1e-9 ? -1 : 0; }
+  return y;
+}
+function simulate(G, x0, steps, lam) {
+  const X = [x0.slice()];
+  for (const K of steps) X.push(stepState(G, X[X.length - 1], K, lam));
+  return X;
+}
+const allPositive = x => x.every(v => v === 1);
+
+// ------------------------------------------------------------------- feasibility (Theorems 1, 2, Corollary 1)
+function checkLow(G, x) {             // 0 < lambda < 1
+  const { list } = components(G);
+  for (const C of list) {
+    const pos = C.filter(v => x[v] === 1);
+    if (C.length === 2) {
+      const [a, b] = C, ok = (x[a] === 1 && x[b] >= 0) || (x[b] === 1 && x[a] >= 0);
+      if (!ok) return { ok: false, agents: C, why: 'pair' };
+    } else if (!pos.length) return { ok: false, agents: C, why: 'nopos' };
+  }
+  return { ok: true };
+}
+function checkOne(G, x) {             // lambda = 1
+  const { list } = components(G);
+  for (const C of list) {
+    if (C.length === 1) { if (x[C[0]] !== 1) return { ok: false, agents: C, why: 'single' }; continue; }
+    let ok = false;
+    for (const i of C) {
+      if (x[i] !== 1) continue;
+      for (const { v: j } of G.adj[i]) {
+        if (x[j] >= 0) { ok = true; break; }                       // positive or neutral neighbor
+        for (const { v: k } of G.adj[j]) if (k !== i && x[k] === 1) { ok = true; break; }
+        if (ok) break;
+      }
+      if (ok) break;
+    }
+    if (!ok) return { ok: false, agents: C, why: C.some(v => x[v] === 1) ? 'isolated' : 'nopos' };
+  }
+  return { ok: true };
+}
+
+// ------------------------------------------------------------------- lambda < 1: Theorem 3 on a BFS forest
+function controlLow(G, x0) {
+  let roots = []; for (let i = 0; i < G.n; i++) if (x0[i] === 1) roots.push(i);
+  let dist, order, par, tid, members, dropped = 0;
+  for (;;) {
+    ({ dist, order } = multiBFS(G, roots));
+    par = new Array(G.n).fill(-1); tid = new Array(G.n).fill(-1);
+    for (const r of roots) tid[r] = r;
+    for (const v of order) {
+      if (dist[v] === 0) continue;
+      let best = -1;
+      for (const { v: u } of G.adj[v]) if (dist[u] === dist[v] - 1 && (best < 0 || u < best)) best = u;
+      par[v] = best; tid[v] = tid[best];
+    }
+    members = new Map(roots.map(r => [r, []]));
+    for (const v of order) members.get(tid[v]).push(v);
+    // a tree {r, v} with v negative cannot be controlled on its own: do not use r as a root
+    const bad = roots.find(r => members.get(r).length === 2 && x0[members.get(r)[1]] === -1);
+    if (bad === undefined || roots.length === 1) break;
+    roots = roots.filter(r => r !== bad); dropped++;
+  }
+  const steps = []; const add = (t, e) => { while (steps.length <= t) steps.push(new Set()); steps[t].add(e); };
+  const kids = Array.from({ length: G.n }, () => []);
+  for (const v of order) if (par[v] >= 0) kids[par[v]].push(v);
+  for (const r of roots) {
+    const mem = members.get(r);
+    if (mem.length === 1) continue;
+    if (mem.length === 2) { add(0, edgeId(G, r, mem[1])); continue; }   // neutral partner: one step
+    const nonleaf = mem.filter(u => kids[u].length);
+    const twig = new Set(nonleaf.filter(u => kids[u].every(c => !kids[c].length)));
+    const M = Math.max(...mem.map(v => dist[v]));
+    for (let t = 0; t <= M + 1; t++) {
+      for (const u of nonleaf) {
+        const d = dist[u];
+        if (d === t) for (const c of kids[u]) add(t, edgeId(G, u, c));                         // (E1)
+        if (!twig.has(u) && d === t - 1) for (const c of kids[u]) if (kids[c].length) add(t, edgeId(G, u, c)); // (E2)
+        if (twig.has(u) && (d === t - 1 || d === t - 2)) add(t, edgeId(G, u, kids[u][0]));       // (E3)
+        if (twig.has(u) && d === t - 2) add(t, edgeId(G, u, kids[u].length >= 2 ? kids[u][1] : par[u]));
+      }
+    }
+  }
+  return { steps: steps.map(s => [...s]), roots, dropped };
+}
+
+// ------------------------------------------------------------------- lambda = 1: relay / doubling on a BFS forest
+const delta = m => (m === 1 ? 2 : m === 2 ? 3 : 4);
+function Rof(vals) {
+  vals = vals.slice().sort((a, b) => b - a); const k = vals.length;
+  if (!k) return 0;
+  return k <= 4 ? Math.max(...vals.map((x, i) => delta(i + 1) + x)) : 5 + vals[0];
+}
+function Fof(vals) {
+  vals = vals.slice().sort((a, b) => b - a);
+  return vals.length ? Math.max(...vals.map((x, i) => 2 * Math.ceil(Math.log2(i + 2)) + x)) : 0;
+}
+// forest grown from vertex-disjoint pairs; returns par (par[s]=r, par[r]=s), tree id, BFS order
+function pairForest(G, pairs, balanced) {
+  const src = pairs.flat();
+  const { dist, order } = multiBFS(G, src);
+  const par = new Array(G.n).fill(-1), tid = new Array(G.n).fill(-1);
+  pairs.forEach(([s, r], i) => { par[s] = r; par[r] = s; tid[s] = tid[r] = i; });
+  if (!balanced) {
+    for (const v of order) {
+      if (dist[v] === 0) continue;
+      let best = -1;
+      for (const { v: u } of G.adj[v]) if (dist[u] === dist[v] - 1 && (best < 0 || u < best)) best = u;
+      par[v] = best;
+    }
+  } else {
+    const M = Math.max(...order.map(v => dist[v]));
+    const layer = Array.from({ length: M + 1 }, () => []);
+    for (const v of order) layer[dist[v]].push(v);
+    const R = new Array(G.n).fill(0), ch = Array.from({ length: G.n }, () => []);
+    for (let k = M; k >= 1; k--) {
+      for (const v of layer[k].slice().sort((a, b) => R[b] - R[a])) {
+        let best = -1, bestKey = null;
+        for (const { v: u } of G.adj[v]) {
+          if (dist[u] !== k - 1) continue;
+          const key = [Rof(ch[u].map(c => R[c]).concat([R[v]])), ch[u].length, u];
+          if (!bestKey || key[0] < bestKey[0] || (key[0] === bestKey[0] && (key[1] < bestKey[1] || (key[1] === bestKey[1] && key[2] < bestKey[2])))) { best = u; bestKey = key; }
+        }
+        ch[best].push(v); par[v] = best;
+      }
+      for (const u of layer[k - 1]) R[u] = Rof(ch[u].map(c => R[c]));
+    }
+  }
+  for (const v of order) if (dist[v] > 0) tid[v] = tid[par[v]];
+  return { par, tid, order };
+}
+// schedule for one tree rooted at the pair (s, r); returns {T, steps: Map t -> [edge ids]}
+function treeSchedule(G, s, r, verts, par, kind) {
+  const inT = new Set(verts), ch = new Map(verts.map(v => [v, []]));
+  for (const v of verts) if (v !== s && v !== r) ch.get(par[v]).push(v);
+  // bottom-up recursion in reverse BFS order (verts is in BFS order)
+  const Q = new Map();
+  for (let i = verts.length - 1; i >= 0; i--) {
+    const u = verts[i], vals = ch.get(u).map(c => Q.get(c));
+    Q.set(u, kind === 'R' ? Rof(vals) : Fof(vals));
+  }
+  const sigma = new Map([[s, 0], [r, 0]]), steps = new Map();
+  const add = (t, a, b) => { if (!steps.has(t)) steps.set(t, new Set()); steps.get(t).add(edgeId(G, a, b)); };
+  for (const u of verts) {
+    const cs = ch.get(u).slice().sort((a, b) => Q.get(b) - Q.get(a)), k = cs.length;
+    if (!k) continue;
+    const t0 = sigma.get(u), p = par[u];
+    if (kind === 'R') {
+      cs.forEach((c, m) => sigma.set(c, t0 + (k <= 4 ? delta(m + 1) : 5)));
+      add(t0, u, p); add(t0, u, cs[0]);
+      add(t0 + 1, u, p); cs.slice(0, 2).forEach(c => add(t0 + 1, u, c));
+      add(t0 + 2, u, p); cs.forEach(c => add(t0 + 2, u, c));
+      if (k <= 4) cs.slice(2, 4).forEach(c => add(t0 + 3, u, c));
+      else { cs.slice(0, 2).forEach(c => add(t0 + 3, u, c)); cs.forEach(c => add(t0 + 4, u, c)); }
+    } else {
+      cs.forEach((c, m) => sigma.set(c, t0 + 2 * Math.ceil(Math.log2(m + 2))));
+      for (let l = 1; 2 ** (l - 1) <= k; l++) {
+        const upto = Math.min(k, 2 ** l - 1);
+        for (const t of [t0 + 2 * l - 2, t0 + 2 * l - 1]) { add(t, u, p); cs.slice(0, upto).forEach(c => add(t, u, c)); }
+      }
+    }
+  }
+  return { T: Math.max(...verts.map(v => sigma.get(v))), steps };
+}
+function controlOne(G, x0) {
+  const { list } = components(G);
+  const steps = []; const add = (t, e) => { while (steps.length <= t) steps.push(new Set()); steps[t].add(e); };
+  const phases = [];
+  let preLen = 0;
+  for (const C of list) {
+    if (C.length === 1) continue;
+    const inC = new Set(C);
+    let pre = [];
+    const hasPair = G.edges.some(([u, v]) => inC.has(u) && x0[u] === 1 && x0[v] === 1);
+    if (!hasPair) {                                        // Theorem 2: create an adjacent positive pair
+      search: for (const i of C) {
+        if (x0[i] !== 1) continue;
+        for (const { v: j } of G.adj[i]) if (x0[j] === 0) { pre = [[edgeId(G, i, j)]]; break search; }
+        for (const { v: k } of G.adj[i]) for (const { v: j } of G.adj[k])
+          if (j !== i && x0[j] === 1) { pre = [[edgeId(G, i, k), edgeId(G, j, k)], [edgeId(G, i, k)]]; break search; }
+      }
+    }
+    pre.forEach((K, t) => K.forEach(e => add(t, e)));
+    preLen = Math.max(preLen, pre.length);
+    const x1 = simulate(G, x0, pre, 1).pop();
+    const used = new Set(), pairs = [];                   // vertex-disjoint positive pairs (greedy matching)
+    for (const [u, v] of G.edges) if (inC.has(u) && x1[u] === 1 && x1[v] === 1 && !used.has(u) && !used.has(v)) { pairs.push([u, v]); used.add(u); used.add(v); }
+    let best = null;
+    for (const balanced of [false, true]) {
+      const { par, tid, order } = pairForest(G, pairs, balanced);
+      const byTree = pairs.map(() => []);
+      for (const v of order) byTree[tid[v]].push(v);
+      let T = 0; const sch = [];
+      pairs.forEach(([s, r], i) => {
+        const R = treeSchedule(G, s, r, byTree[i], par, 'R'), F = treeSchedule(G, s, r, byTree[i], par, 'F');
+        const pick = R.T <= F.T ? { ...R, kind: 'relay' } : { ...F, kind: 'doubling' };
+        sch.push(pick); T = Math.max(T, pick.T);
+      });
+      if (!best || T < best.T) best = { T, sch, balanced };
+    }
+    for (const sc of best.sch) for (const [t, K] of sc.steps) for (const e of K) add(pre.length + t, e);
+    phases.push({ pre: pre.length, forest: best.T, balanced: best.balanced, pairs: pairs.length,
+                  kinds: best.sch.map(s => s.kind) });
+  }
+  return { steps: steps.map(s => [...s]), preLen, phases };
+}
+
+// ------------------------------------------------------------------- lambda > 1: bootstrap closure, several agents per step
+function controlHigh(G, x0, lam) {
+  const isInt = Math.abs(lam - Math.round(lam)) < 1e-9;
+  const kappa = Math.floor(lam + 1e-9) + 1;                // supporters for negative -> positive in one step
+  const cap = Math.ceil(lam - 1e-9) - 1;                   // negative recruits a supporter can carry
+  let x = x0.slice(); const steps = [];
+  while (!allPositive(x) && steps.length < 4 * G.n + 4) {
+    const capLeft = new Map(); for (let i = 0; i < G.n; i++) if (x[i] === 1) capLeft.set(i, cap);
+    const kept = new Set();
+    const cand = [];
+    for (let v = 0; v < G.n; v++) {
+      if (x[v] === 1) continue;
+      const supp = G.adj[v].map(o => o.v).filter(u => x[u] === 1);
+      if (supp.length) cand.push({ v, supp });
+    }
+    cand.sort((a, b) => (x[b.v] - x[a.v]) || (b.supp.length - a.supp.length));
+    for (const { v, supp } of cand) {
+      if (x[v] === 0) { kept.add(edgeId(G, v, supp[0])); continue; }
+      const avail = supp.filter(u => capLeft.get(u) > 0).sort((a, b) => capLeft.get(b) - capLeft.get(a));
+      const need = avail.length >= kappa ? kappa : (isInt && avail.length >= Math.round(lam) ? Math.round(lam) : 0);
+      if (!need) continue;
+      for (const u of avail.slice(0, need)) { kept.add(edgeId(G, v, u)); capLeft.set(u, capLeft.get(u) - 1); }
+    }
+    if (!kept.size) break;
+    x = stepState(G, x, [...kept], lam); steps.push([...kept]);
+  }
+  return { steps, ok: allPositive(x), isInt, kappa };
+}
+
+// ------------------------------------------------------------------- entry point
+function computeControl(G, x0, lam) {
+  const lb = lowerBound(G, x0);
+  const base = { lam, lowerBound: lb };
+  if (allPositive(x0)) return { ...base, feasible: true, steps: [], states: [x0.slice()], regime: lam < 1 ? 'low' : lam === 1 ? 'one' : 'high' };
+  if (lam < 1) {
+    const chk = checkLow(G, x0);
+    if (!chk.ok) return { ...base, feasible: false, regime: 'low', check: chk };
+    const res = controlLow(G, x0);
+    return finish(G, x0, lam, { ...base, regime: 'low', ...res });
+  }
+  if (Math.abs(lam - 1) < 1e-12) {
+    const chk = checkOne(G, x0);
+    if (!chk.ok) return { ...base, feasible: false, regime: 'one', check: chk };
+    const res = controlOne(G, x0);
+    return finish(G, x0, 1, { ...base, regime: 'one', ...res });
+  }
+  const res = controlHigh(G, x0, lam);
+  if (!res.ok) {
+    const X = simulate(G, x0, res.steps, lam);
+    const stuck = []; X[X.length - 1].forEach((v, i) => { if (v !== 1) stuck.push(i); });
+    return { ...base, feasible: false, regime: 'high', isInt: res.isInt, kappa: res.kappa, stuck };
+  }
+  return finish(G, x0, lam, { ...base, regime: 'high', ...res });
+}
+function finish(G, x0, lam, out) {
+  let X = simulate(G, x0, out.steps, lam);
+  let T = X.findIndex(allPositive);
+  if (T < 0) return { ...out, feasible: false, internalError: true, states: X };
+  return { ...out, feasible: true, steps: out.steps.slice(0, T), states: X.slice(0, T + 1), T };
+}
+
+if (typeof module !== 'undefined') module.exports = { makeGraph, giantComponent, computeControl, simulate, stepState, mulberry32, lowerBound, components, checkLow, checkOne, controlHigh };
+
+// ===================================================================== graph presets and layouts
+function circlePos(n, start = -Math.PI / 2) {
+  return Array.from({ length: n }, (_, i) => ({ x: 0.5 + 0.5 * Math.cos(start + 2 * Math.PI * i / n), y: 0.5 + 0.5 * Math.sin(start + 2 * Math.PI * i / n) }));
+}
+function treeLayout(n, edges, root = 0) {
+  const adj = Array.from({ length: n }, () => []);
+  for (const [u, v] of edges) { adj[u].push(v); adj[v].push(u); }
+  const par = new Array(n).fill(-2), depth = new Array(n).fill(0), order = [root]; par[root] = -1;
+  for (let h = 0; h < order.length; h++) for (const v of adj[order[h]]) if (par[v] === -2) { par[v] = order[h]; depth[v] = depth[order[h]] + 1; order.push(v); }
+  const kids = Array.from({ length: n }, () => []);
+  for (const v of order) if (par[v] >= 0) kids[par[v]].push(v);
+  const x = new Array(n).fill(0); let leaf = 0;
+  (function place(u) {
+    if (!kids[u].length) { x[u] = leaf++; return; }
+    kids[u].forEach(place);
+    x[u] = (x[kids[u][0]] + x[kids[u][kids[u].length - 1]]) / 2;
+  })(root);
+  const D = Math.max(1, ...depth), W = Math.max(1, leaf - 1);
+  return x.map((xi, i) => ({ x: xi / W, y: depth[i] / D * Math.min(1, 0.22 * D) }));
+}
+function forceLayout(n, edges, rng, iters = 350) {
+  const pos = circlePos(n).map(p => ({ x: p.x + 0.01 * (rng() - 0.5), y: p.y + 0.01 * (rng() - 0.5) }));
+  const k = Math.sqrt(1 / n);
+  let temp = 0.12;
+  for (let it = 0; it < iters; it++) {
+    const disp = pos.map(() => ({ x: 0, y: 0 }));
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      let dx = pos[i].x - pos[j].x, dy = pos[i].y - pos[j].y, d = Math.hypot(dx, dy) || 1e-4;
+      const f = k * k / d; dx /= d; dy /= d;
+      disp[i].x += dx * f; disp[i].y += dy * f; disp[j].x -= dx * f; disp[j].y -= dy * f;
+    }
+    for (const [u, v] of edges) {
+      let dx = pos[u].x - pos[v].x, dy = pos[u].y - pos[v].y, d = Math.hypot(dx, dy) || 1e-4;
+      const f = d * d / k; dx /= d; dy /= d;
+      disp[u].x -= dx * f; disp[u].y -= dy * f; disp[v].x += dx * f; disp[v].y += dy * f;
+    }
+    for (let i = 0; i < n; i++) {
+      const d = Math.hypot(disp[i].x, disp[i].y) || 1e-9, s = Math.min(d, temp) / d;
+      pos[i].x += disp[i].x * s; pos[i].y += disp[i].y * s;
+      pos[i].x += (0.5 - pos[i].x) * 0.01; pos[i].y += (0.5 - pos[i].y) * 0.01;   // gentle gravity
+    }
+    temp = Math.max(0.002, temp * 0.985);
+  }
+  return pos;
+}
+
+const PRESETS = [
+  { id: 'relay', name: 'Relay example (9-agent tree)', params: [], seeds: [0, 1], lam: 1,
+    build: () => {
+      const E = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 5], [1, 6], [5, 7], [5, 8]];
+      const P = [[0.38, 0], [0.62, 0], [0.1, 0.5], [0.24, 0.5], [0.38, 0.5], [0.58, 0.5], [0.86, 0.5], [0.46, 1], [0.7, 1]];
+      return makeGraph(9, E, P.map(([x, y]) => ({ x, y: y * 0.55 })));
+    } },
+  { id: 'path', name: 'Path', params: [{ k: 'n', label: 'Agents', min: 3, max: 60, def: 12 }], seeds: [0], lam: 0.5,
+    build: ({ n }) => {
+      const E = Array.from({ length: n - 1 }, (_, i) => [i, i + 1]);
+      const w = n <= 16 ? n : 10;
+      const P = Array.from({ length: n }, (_, i) => { const row = Math.floor(i / w), c = i % w; return { x: (row % 2 ? w - 1 - c : c) / Math.max(1, w - 1), y: row * 0.16 }; });
+      return makeGraph(n, E, P);
+    } },
+  { id: 'cycle', name: 'Cycle', params: [{ k: 'n', label: 'Agents', min: 3, max: 80, def: 16 }], seeds: [0], lam: 0.5,
+    build: ({ n }) => makeGraph(n, Array.from({ length: n }, (_, i) => [i, (i + 1) % n]), circlePos(n)) },
+  { id: 'star', name: 'Star', params: [{ k: 'n', label: 'Leaves', min: 2, max: 40, def: 8 }], seeds: [0], lam: 0.5,
+    build: ({ n }) => makeGraph(n + 1, Array.from({ length: n }, (_, i) => [0, i + 1]),
+      [{ x: 0.5, y: 0.5 }].concat(circlePos(n).map(p => ({ x: 0.5 + (p.x - 0.5) * 0.9, y: 0.5 + (p.y - 0.5) * 0.9 })))) },
+  { id: 'complete', name: 'Complete graph', params: [{ k: 'n', label: 'Agents', min: 3, max: 24, def: 8 }], seeds: [0, 1], lam: 1,
+    build: ({ n }) => { const E = []; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) E.push([i, j]); return makeGraph(n, E, circlePos(n)); } },
+  { id: 'binary', name: 'Binary tree', params: [{ k: 'd', label: 'Depth', min: 1, max: 6, def: 4 }], seeds: [0], lam: 0.5,
+    build: ({ d }) => { const n = 2 ** (d + 1) - 1, E = []; for (let i = 1; i < n; i++) E.push([Math.floor((i - 1) / 2), i]); return makeGraph(n, E, treeLayout(n, E)); } },
+  { id: 'rtree', name: 'Random tree', params: [{ k: 'n', label: 'Agents', min: 3, max: 120, def: 30 }], seeds: [0], lam: 0.5, random: true,
+    build: ({ n }, rng) => { const E = []; for (let i = 1; i < n; i++) E.push([Math.floor(rng() * i), i]); return makeGraph(n, E, treeLayout(n, E)); } },
+  { id: 'lattice', name: 'Lattice', params: [{ k: 'r', label: 'Rows', min: 2, max: 14, def: 8 }, { k: 'c', label: 'Columns', min: 2, max: 14, def: 10 }], seeds: [0], lam: 0.5,
+    build: ({ r, c }) => {
+      const E = [], P = [];
+      for (let i = 0; i < r; i++) for (let j = 0; j < c; j++) {
+        const v = i * c + j; P.push({ x: j / Math.max(1, c - 1) * (c - 1), y: i });
+        if (j + 1 < c) E.push([v, v + 1]); if (i + 1 < r) E.push([v, v + c]);
+      }
+      const s = Math.max(r, c) - 1 || 1;
+      return makeGraph(r * c, E, P.map(p => ({ x: p.x / s, y: p.y / s })));
+    } },
+  { id: 'rgg', name: 'Random geometric graph', params: [{ k: 'n', label: 'Agents', min: 10, max: 150, def: 70 }, { k: 'deg', label: 'Mean degree', min: 3, max: 12, def: 6 }], seeds: [0], lam: 0.5, random: true,
+    build: ({ n, deg }, rng) => {
+      const P = Array.from({ length: n }, () => ({ x: rng(), y: rng() })), rad = Math.sqrt(deg / (Math.PI * (n - 1))), E = [];
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (Math.hypot(P[i].x - P[j].x, P[i].y - P[j].y) < rad) E.push([i, j]);
+      return giantComponent(n, E, P);
+    } },
+  { id: 'er', name: 'Erdős–Rényi graph', params: [{ k: 'n', label: 'Agents', min: 6, max: 120, def: 40 }, { k: 'deg', label: 'Mean degree', min: 2, max: 10, def: 4 }], seeds: [0], lam: 0.5, random: true,
+    build: ({ n, deg }, rng) => {
+      const p = deg / (n - 1), E = [];
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (rng() < p) E.push([i, j]);
+      const G = giantComponent(n, E, null);
+      G.pos = forceLayout(G.n, G.edges, rng); return G;
+    } },
+  { id: 'ba', name: 'Scale-free (Barabási–Albert)', params: [{ k: 'n', label: 'Agents', min: 6, max: 120, def: 40 }, { k: 'm', label: 'Links per new agent', min: 1, max: 4, def: 2 }], seeds: [0], lam: 0.5, random: true,
+    build: ({ n, m }, rng) => {
+      const E = [], targets = [];
+      for (let i = 0; i <= m; i++) for (let j = i + 1; j <= m; j++) { E.push([i, j]); targets.push(i, j); }
+      if (m === 1) { E.push([0, 1]); targets.push(0, 1); }
+      for (let v = m + 1; v < n; v++) {
+        const chosen = new Set();
+        while (chosen.size < m) chosen.add(targets[Math.floor(rng() * targets.length)]);
+        for (const u of chosen) { E.push([u, v]); targets.push(u, v); }
+      }
+      const G = makeGraph(n, E, null); G.pos = forceLayout(n, G.edges, rng); return G;
+    } },
+  { id: 'ws', name: 'Small world (Watts–Strogatz)', params: [{ k: 'n', label: 'Agents', min: 8, max: 100, def: 30 }, { k: 'k', label: 'Ring degree', min: 2, max: 8, def: 4 }], seeds: [0], lam: 0.5, random: true,
+    build: ({ n, k }, rng) => {
+      const half = Math.max(1, Math.floor(k / 2)), set = new Set(), E = [];
+      const add = (a, b) => { const key = KEY(a, b); if (a !== b && !set.has(key)) { set.add(key); E.push([a, b]); return true; } return false; };
+      for (let i = 0; i < n; i++) for (let j = 1; j <= half; j++) {
+        if (rng() < 0.1) { for (let tries = 0; tries < 20; tries++) if (add(i, Math.floor(rng() * n))) break; }
+        else add(i, (i + j) % n);
+      }
+      return giantComponent(n, E, circlePos(n));
+    } },
+  { id: 'petersen', name: 'Petersen graph', params: [], seeds: [0], lam: 0.5,
+    build: () => {
+      const E = [], P = [];
+      for (let i = 0; i < 5; i++) { E.push([i, (i + 1) % 5], [i, i + 5], [i + 5, ((i + 2) % 5) + 5]); }
+      for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + 2 * Math.PI * i / 5; P[i] = { x: 0.5 + 0.5 * Math.cos(a), y: 0.5 + 0.5 * Math.sin(a) }; P[i + 5] = { x: 0.5 + 0.24 * Math.cos(a), y: 0.5 + 0.24 * Math.sin(a) }; }
+      return makeGraph(10, E, P);
+    } },
+];
+
+if (typeof module !== 'undefined') module.exports = { PRESETS, forceLayout, treeLayout, circlePos };
+
+// ===================================================================== interface
+const $ = id => document.getElementById(id);
+const S = { preset: null, params: {}, G: null, geom: null, x0: null, lam: 1, res: null, t: 0, timer: null, seed: 1 };
+const MINUS = '\u2212';
+const fmtOp = v => (v === 1 ? '+1' : v === 0 ? '0' : MINUS + '1');
+const plural = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+
+// ------------------------------------------------------------------ geometry and drawing
+function geometry(G) {
+  const xs = G.pos.map(p => p.x), ys = G.pos.map(p => p.y);
+  const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+  const w = Math.max(maxx - minx, 1e-6), h = Math.max(maxy - miny, 1e-6);
+  const W = 1000, pad = 44, maxH = 660;
+  let scale = (W - 2 * pad) / w;
+  if (h * scale > maxH - 2 * pad) scale = (maxH - 2 * pad) / h;
+  const H = Math.max(170, h * scale + 2 * pad);
+  const offX = (W - w * scale) / 2, offY = (H - h * scale) / 2;
+  const P = G.pos.map(p => ({ x: offX + (p.x - minx) * scale, y: offY + (p.y - miny) * scale }));
+  const lens = G.edges.map(([u, v]) => Math.hypot(P[u].x - P[v].x, P[u].y - P[v].y)).sort((a, b) => a - b);
+  const med = lens.length ? lens[Math.floor(lens.length / 2)] : 60;
+  const p10 = lens.length ? lens[Math.floor(lens.length / 10)] : 60;
+  const r = Math.max(4.5, Math.min(17, 0.3 * med, 0.42 * p10, 260 / Math.sqrt(G.n)));
+  return { W, H: Math.round(H), P, r };
+}
+function svgMarkup(x, kept, flags, thumb) {
+  const { W, H, P, r } = S.geom, G = S.G;
+  const sw = thumb ? { kept: 1.3, cut: 1.2, idle: 1, node: 0.8, dash: '0.1 2.8' } : { kept: 2.6, cut: 2.4, idle: 1.7, node: 1.6, dash: '0.1 5.5' };
+  let cut = '', keep = '';
+  G.edges.forEach(([u, v], e) => {
+    const a = P[u], b = P[v], base = `x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" vector-effect="non-scaling-stroke"`;
+    if (!kept) keep += `<line class="e idle" ${base} stroke-width="${sw.idle}"/>`;
+    else if (kept.has(e)) keep += `<line class="e kept" ${base} stroke-width="${sw.kept}"/>`;
+    else cut += `<line class="e cut" ${base} stroke-width="${sw.cut}" stroke-dasharray="${sw.dash}"/>`;
+  });
+  let nodes = '';
+  for (let i = 0; i < G.n; i++) {
+    const cls = x[i] === 1 ? 'p' : x[i] === 0 ? 'z' : 'n';
+    if (flags && flags.has(i)) nodes += `<circle class="flag" cx="${P[i].x.toFixed(1)}" cy="${P[i].y.toFixed(1)}" r="${(r * 1.7).toFixed(1)}" stroke-width="${thumb ? 1 : 2}" stroke-dasharray="${thumb ? '2 2' : '4 3'}" vector-effect="non-scaling-stroke"/>`;
+    nodes += thumb
+      ? `<circle class="a ${cls}" cx="${P[i].x.toFixed(1)}" cy="${P[i].y.toFixed(1)}" r="${r.toFixed(1)}" stroke-width="${sw.node}" vector-effect="non-scaling-stroke"/>`
+      : `<circle class="a agent ${cls}" data-i="${i}" cx="${P[i].x.toFixed(1)}" cy="${P[i].y.toFixed(1)}" r="${r.toFixed(1)}" stroke-width="${sw.node}" vector-effect="non-scaling-stroke" tabindex="0" role="button" aria-label="Agent ${i}, opinion ${fmtOp(x[i])}"><title>Agent ${i}: ${fmtOp(x[i])}</title></circle>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" ${thumb ? 'aria-hidden="true"' : 'role="img" aria-label="Network"'}><style>
+    .e{fill:none;stroke-linecap:round}.e.idle{stroke:var(--idle)}.e.kept{stroke:var(--kept)}.e.cut{stroke:var(--cut)}
+    .a.p{fill:var(--pos);stroke:var(--pos-ink)}.a.z{fill:var(--neu);stroke:var(--neu-ink)}.a.n{fill:var(--neg);stroke:var(--neg-ink)}.flag{fill:none;stroke:var(--cut)}
+  </style>${cut}${keep}${nodes}</svg>`;
+}
+
+// ------------------------------------------------------------------ setup
+function defaultOpinions() {
+  const x = new Array(S.G.n).fill(-1);
+  const seeds = (S.preset.seeds || [0]).filter(i => i < S.G.n);
+  if (S.lam < 1) { x[seeds[0] ?? 0] = 1; return x; }
+  if (seeds.length >= 2 && edgeId(S.G, seeds[0], seeds[1]) !== undefined) { x[seeds[0]] = x[seeds[1]] = 1; return x; }
+  const [u, v] = S.G.edges[0]; x[u] = x[v] = 1; return x;
+}
+function selectPreset(id, first) {
+  S.preset = PRESETS.find(p => p.id === id);
+  S.params = {}; S.preset.params.forEach(p => { S.params[p.k] = p.def; });
+  if (first) setLam(S.preset.lam, false);
+  renderParams(); build(true);
+}
+function renderParams() {
+  const box = $('params'); box.innerHTML = '';
+  for (const p of S.preset.params) {
+    const lab = document.createElement('label'); lab.className = 'field';
+    lab.innerHTML = `<span>${p.label}</span><input type="number" min="${p.min}" max="${p.max}" step="1" value="${S.params[p.k]}">`;
+    const inp = lab.querySelector('input');
+    inp.addEventListener('change', () => {
+      const v = Math.max(p.min, Math.min(p.max, Math.round(+inp.value || p.def)));
+      inp.value = v; S.params[p.k] = v; build(true);
+    });
+    box.appendChild(lab);
+  }
+  $('regen').hidden = !S.preset.random;
+}
+function build(resetOpinions) {
+  S.G = S.preset.build(S.params, mulberry32(S.seed * 7919 + 13));
+  S.geom = geometry(S.G);
+  if (resetOpinions || !S.x0 || S.x0.length !== S.G.n) S.x0 = defaultOpinions();
+  recompute();
+}
+function setLam(v, run = true) {
+  v = Math.round(Math.max(0.05, Math.min(10, +v || 1)) * 100) / 100;
+  S.lam = v; $('lam').value = Math.min(4, v); $('lamnum').value = v;
+  document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(+c.dataset.lam === v)));
+  $('regime').textContent = v < 1
+    ? 'Low confidence: the schedule of Theorem 3 runs on a spanning forest grown from the positive agents.'
+    : v === 1
+      ? 'Regular agents: the relay or doubling procedure of Theorem 4 runs on a spanning forest grown from pairs of adjacent positive agents.'
+      : 'High confidence: at each step, agents with enough positive neighbors are recruited. The controller is feasible, not necessarily the fastest.';
+  if (run) recompute();
+}
+function randomSeeds(k) {
+  const n = S.G.n, idx = [...Array(n).keys()], rng = Math.random;
+  for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+  S.x0 = new Array(n).fill(-1); idx.slice(0, Math.min(k, n)).forEach(i => { S.x0[i] = 1; });
+  recompute();
+}
+function randomPairs(k) {
+  const E = S.G.edges.slice();
+  for (let i = E.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [E[i], E[j]] = [E[j], E[i]]; }
+  S.x0 = new Array(S.G.n).fill(-1); const used = new Set(); let c = 0;
+  for (const [u, v] of E) { if (c >= k) break; if (used.has(u) || used.has(v)) continue; used.add(u); used.add(v); S.x0[u] = S.x0[v] = 1; c++; }
+  recompute();
+}
+
+// ------------------------------------------------------------------ results
+function recompute() {
+  stop();
+  S.res = computeControl(S.G, S.x0, S.lam);
+  S.t = 0;
+  renderResult(); renderFilm(); renderFrame();
+}
+const T = () => (S.res.feasible ? S.res.T ?? 0 : 0);
+function problemAgents() {
+  const r = S.res; if (r.feasible) return null;
+  if (r.regime === 'high') return new Set(r.stuck || []);
+  const c = r.check; if (!c) return null;
+  if (c.why === 'isolated') return new Set(c.agents.filter(i => S.x0[i] === 1));
+  if (c.why === 'nopos' && c.agents.length === S.G.n) return null;
+  return new Set(c.agents);
+}
+function renderResult() {
+  const r = S.res, box = $('result'), lb = r.lowerBound;
+  box.className = 'result ' + (r.feasible ? 'ok' : 'bad');
+  if (!r.feasible) {
+    const c = r.check || {}, whole = c.agents && c.agents.length === S.G.n;
+    let head = 'Not controllable', msg = '';
+    if (r.internalError) msg = 'The computed control did not reach consensus. Please report this network and initial state.';
+    else if (r.regime === 'high') {
+      if (r.isInt) { head = 'No controller found'; msg = `For an integer λ ≥ 2, the controllable states are not fully characterized. With this method, the highlighted agents could not be recruited: a negative agent needs ${r.kappa} positive neighbors (or ${Math.round(r.lam)} to become neutral first), and a neutral agent one.`; }
+      else msg = `With λ = ${r.lam}, a negative agent turns positive only if at least ${r.kappa} of its neighbors are positive, and a neutral agent if at least one is. The highlighted agents can never be reached. Add positive agents near them, or lower λ.`;
+    } else if (c.why === 'nopos') msg = `${whole ? 'No agent holds +1' : 'The highlighted part of the network has no agent holding +1'}, so no opinion can ever become positive (Theorem ${r.regime === 'low' ? 1 : 2}). Click an agent to make it positive.`;
+    else if (c.why === 'pair') msg = 'The highlighted pair of agents is cut off from the rest, and an isolated pair with opinions +1 and −1 can only swap them (Theorem 1).';
+    else if (c.why === 'single') msg = 'The highlighted agent has no neighbor and does not hold +1, so its opinion never changes.';
+    else if (c.why === 'isolated') msg = 'With λ = 1, a positive agent needs another positive agent within two links, or a neutral neighbor (Theorem 2). None of the highlighted positive agents has one. Make an agent next to one of them positive or neutral.';
+    box.innerHTML = `<p class="headline">${head}</p><p>${msg}</p>`;
+    return;
+  }
+  const t = T(), m = S.G.edges.length;
+  if (t === 0) { box.innerHTML = '<p class="headline">Already at consensus</p><p>Every agent holds +1.</p>'; return; }
+  const removed = r.steps.reduce((a, K) => a + (m - K.length), 0) / (t * Math.max(1, m)) * 100;
+  let rows = `<dt>Lower bound</dt><dd>${plural(lb, 'step')}: the largest distance from an agent to the positive agents</dd>`;
+  if (r.regime === 'low') {
+    rows += `<dt>Forest</dt><dd>${plural(r.roots.length, 'tree')}, one per positive agent used as a root${r.dropped ? `; ${r.dropped} positive ${r.dropped === 1 ? 'agent was' : 'agents were'} not used as roots` : ''}</dd>`;
+  } else if (r.regime === 'one') {
+    const ph = r.phases, pre = r.preLen, kinds = ph.flatMap(p => p.kinds);
+    const nr = kinds.filter(k => k === 'relay').length, nd = kinds.length - nr;
+    if (pre) rows += `<dt>First phase</dt><dd>${plural(pre, 'step')} to create two adjacent positive agents</dd>`;
+    rows += `<dt>Forest</dt><dd>${plural(kinds.length, 'tree')} grown from pairs of adjacent positive agents (${[nr ? `${nr} relay` : '', nd ? `${nd} doubling` : ''].filter(Boolean).join(', ')})</dd>`;
+  } else {
+    rows += `<dt>Recruiting</dt><dd>a negative agent needs ${r.kappa} positive neighbors${r.isInt ? ` (or ${Math.round(r.lam)} to become neutral first)` : ''}; a neutral agent needs one</dd>`;
+  }
+  rows += `<dt>Links removed</dt><dd>${removed.toFixed(0)}% per step on average</dd>`;
+  box.innerHTML = `<p class="headline">Consensus in ${plural(t, 'step')}</p><dl>${rows}</dl>` +
+    (r.regime === 'high' ? '<p>This controller is feasible, but not necessarily the fastest one.</p>' : '');
+}
+function phaseText(t) {
+  const r = S.res;
+  if (r.regime === 'low') return 'Spanning-forest schedule: sacrifices and restores (Theorem 3).';
+  if (r.regime === 'one') return t < r.preLen ? 'Creating two adjacent positive agents (Theorem 2).' : 'Relay and doubling procedures on the spanning forest (Theorem 4).';
+  return 'Agents with enough positive neighbors are recruited.';
+}
+function renderFrame() {
+  const r = S.res, tt = T(), t = S.t, m = S.G.edges.length;
+  const x = r.feasible ? r.states[t] : S.x0;
+  const kept = r.feasible && t < tt ? new Set(r.steps[t]) : null;
+  $('view').innerHTML = svgMarkup(x, kept, t === 0 ? problemAgents() : null, false);
+  $('clock').innerHTML = `t = ${t}${tt ? ` <span class="of">of ${tt}</span>` : ''}`;
+  let cap;
+  if (!r.feasible) cap = 'Initial opinions. No control can reach consensus from here with this method.';
+  else if (tt === 0) cap = 'Every agent already holds +1.';
+  else if (t < tt) cap = `Step ${t} → ${t + 1}: ${kept.size} of ${plural(m, 'link')} kept, ${m - kept.size} removed. ${phaseText(t)}`;
+  else cap = `Consensus on +1 at t = ${tt}.`;
+  $('caption').textContent = cap;
+  const sc = $('scrub'); sc.max = tt; sc.value = t; sc.disabled = tt === 0;
+  $('first').disabled = $('prev').disabled = t === 0;
+  $('next').disabled = t >= tt; $('play').disabled = tt === 0;
+  document.querySelectorAll('.frame').forEach(f => f.setAttribute('aria-current', String(+f.dataset.t === t)));
+}
+function renderFilm() {
+  const r = S.res, film = $('film'), tt = T(), m = S.G.edges.length;
+  if (!r.feasible) { film.innerHTML = '<p class="empty">No frames: the current initial state cannot be steered to consensus with this method.</p>'; return; }
+  const cap = 240, frames = [];
+  for (let t = 0; t <= Math.min(tt, cap); t++) {
+    const kept = t < tt ? new Set(r.steps[t]) : null;
+    const right = t < tt ? `${kept.size}/${m} kept` : 'consensus';
+    frames.push(`<button class="frame" type="button" data-t="${t}" aria-label="Open step ${t}">${svgMarkup(r.states[t], kept, null, true)}<span class="t"><span>t = ${t}</span><span>${right}</span></span></button>`);
+  }
+  film.innerHTML = frames.join('') + (tt > cap ? `<p class="empty">Showing the first ${cap + 1} of ${tt + 1} frames.</p>` : '');
+}
+function go(t) { S.t = Math.max(0, Math.min(T(), t)); renderFrame(); }
+function stop() { if (S.timer) { clearInterval(S.timer); S.timer = null; } $('play').textContent = '▶'; $('play').setAttribute('aria-label', 'Play'); }
+function play() {
+  if (S.timer) { stop(); return; }
+  if (S.t >= T()) go(0);
+  $('play').textContent = '❚❚'; $('play').setAttribute('aria-label', 'Pause');
+  S.timer = setInterval(() => { if (S.t >= T()) stop(); else go(S.t + 1); }, 700);
+}
+
+// ------------------------------------------------------------------ wiring
+function init() {
+  const sel = $('preset');
+  PRESETS.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sel.appendChild(o); });
+  sel.addEventListener('change', () => selectPreset(sel.value, false));
+  $('regen').addEventListener('click', () => { S.seed++; build(true); });
+  $('allneg').addEventListener('click', () => { S.x0 = new Array(S.G.n).fill(-1); recompute(); });
+  $('randseeds').addEventListener('click', () => randomSeeds(Math.max(1, Math.round(+$('kseeds').value || 1))));
+  $('randpairs').addEventListener('click', () => randomPairs(Math.max(1, Math.round(+$('kpairs').value || 1))));
+  $('lam').addEventListener('input', e => setLam(e.target.value));
+  $('lamnum').addEventListener('change', e => setLam(e.target.value));
+  document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => setLam(c.dataset.lam)));
+  const cycle = i => { S.x0[i] = S.x0[i] === -1 ? 1 : S.x0[i] === 1 ? 0 : -1; recompute(); };
+  $('view').addEventListener('click', e => { const a = e.target.closest('[data-i]'); if (a) cycle(+a.dataset.i); });
+  $('view').addEventListener('keydown', e => { const a = e.target.closest('[data-i]'); if (a && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); cycle(+a.dataset.i); } });
+  $('film').addEventListener('click', e => { const f = e.target.closest('.frame'); if (f) { stop(); go(+f.dataset.t); } });
+  $('first').addEventListener('click', () => { stop(); go(0); });
+  $('prev').addEventListener('click', () => { stop(); go(S.t - 1); });
+  $('next').addEventListener('click', () => { stop(); go(S.t + 1); });
+  $('play').addEventListener('click', play);
+  $('scrub').addEventListener('input', e => { stop(); go(+e.target.value); });
+  document.addEventListener('keydown', e => {
+    if (e.target.closest('input, select, textarea, [data-i]')) return;
+    if (e.key === 'ArrowRight') { stop(); go(S.t + 1); }
+    if (e.key === 'ArrowLeft') { stop(); go(S.t - 1); }
+  });
+  sel.value = 'relay'; selectPreset('relay', true);
+}
+init();
+
+</script>
+</body>
+</html>

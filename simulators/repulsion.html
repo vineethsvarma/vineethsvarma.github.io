@@ -1,0 +1,1623 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Repulsion on surfaces – agent simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..800&display=swap" rel="stylesheet">
+<style>
+:root {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  --bg: #E7ECEF;
+  --surface: #F6F8F9;
+  --ink: #18222C;
+  --ink-2: #56636D;
+  --line: #C6CFD6;
+  --accent: #2456A6;
+  --accent-ink: #FFFFFF;
+  --calm: #2E4C6B;
+  --signal: #D4472A;
+  --sphere-a: #FBFCFD;
+  --sphere-b: #D9E1E7;
+  --grid: #8C9BA6;
+  --glass: rgba(231, 236, 239, 0.62);
+  --ref: #8C9BA6;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10171D;
+    --surface: #17212A;
+    --ink: #E4EAEE;
+    --ink-2: #93A1AB;
+    --line: #2D3B46;
+    --accent: #86AEF0;
+    --accent-ink: #0E1A2B;
+    --calm: #A9C4DE;
+    --signal: #FF7A57;
+    --sphere-a: #22303B;
+    --sphere-b: #121B22;
+    --grid: #5E6F7C;
+    --glass: rgba(16, 23, 29, 0.6);
+    --ref: #6C7D89;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #10171D;
+  --surface: #17212A;
+  --ink: #E4EAEE;
+  --ink-2: #93A1AB;
+  --line: #2D3B46;
+  --accent: #86AEF0;
+  --accent-ink: #0E1A2B;
+  --calm: #A9C4DE;
+  --signal: #FF7A57;
+  --sphere-a: #22303B;
+  --sphere-b: #121B22;
+  --grid: #5E6F7C;
+  --glass: rgba(16, 23, 29, 0.6);
+  --ref: #6C7D89;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: inherit; }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Archivo", "Helvetica Neue", Arial, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1280px; margin: 0 auto; padding: 28px clamp(16px, 3vw, 36px) 48px; }
+header { display: grid; gap: 6px; margin-bottom: 22px; }
+h1 {
+  margin: 0;
+  font-stretch: 118%;
+  font-weight: 760;
+  font-size: clamp(1.7rem, 3.4vw, 2.6rem);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+header p { margin: 0; color: var(--ink-2); max-width: 70ch; }
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+  grid-template-areas: "stage panel" "charts panel";
+  grid-template-rows: auto 1fr;
+  gap: clamp(16px, 2.4vw, 32px);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "panel" "charts"; grid-template-rows: auto; }
+}
+.stage { grid-area: stage; display: grid; gap: 14px; min-width: 0; }
+.charts-area { grid-area: charts; min-width: 0; }
+.panel { grid-area: panel; }
+.sphere-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 78vh;
+  margin: 0 auto;
+}
+#sphere { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; border-radius: 50%; }
+#sphere:active { cursor: grabbing; }
+#sphere.flat { border-radius: 12px; cursor: crosshair; }
+#sphere.flat:active { cursor: crosshair; }
+#sphere:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.sphere-hint {
+  position: absolute; left: 0; bottom: 0;
+  font-size: 13px; color: var(--ink-2);
+}
+.legend { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); flex-wrap: wrap; }
+.legend .bar {
+  width: 120px; height: 10px; border-radius: 5px;
+  background: linear-gradient(90deg, var(--signal), var(--calm));
+  flex: none;
+}
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 560px) { .charts { grid-template-columns: 1fr; } }
+figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 12px 8px; }
+figcaption { font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
+figure canvas { width: 100%; height: 150px; display: block; }
+figure .key { font-size: 12.5px; color: var(--ink-2); margin: 6px 0 0; }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px 18px 20px;
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
+legend { font-weight: 700; font-stretch: 108%; font-size: 1.02rem; padding: 0; margin-bottom: 2px; }
+.row { display: grid; gap: 4px; }
+.row label, .row .lab { font-size: 14px; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.row output, .val { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; }
+.hint { font-size: 13px; color: var(--ink-2); margin: 0; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+input[type="number"], select {
+  font: inherit; font-size: 14px; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 100%;
+}
+.nrow { display: grid; grid-template-columns: 1fr 88px; gap: 10px; align-items: center; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.seg button {
+  font: inherit; font-size: 13.5px; padding: 8px 4px; border: 0; background: var(--surface); color: var(--ink);
+  cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+.seg button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.formula {
+  font-size: 13.5px; background: var(--bg); border-radius: 8px; padding: 8px 10px; color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btn {
+  font: inherit; font-size: 14px; font-weight: 600; padding: 9px 10px; border-radius: 9px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.check input { accent-color: var(--accent); width: 16px; height: 16px; }
+.status { font-size: 13.5px; color: var(--ink-2); min-height: 1.5em; margin: 0; }
+
+.readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin: 0; }
+.readouts div { min-width: 0; }
+.readouts dt { font-size: 13px; color: var(--ink-2); }
+.readouts dd { margin: 0; font-variant-numeric: tabular-nums; font-size: 1.15rem; font-weight: 650; }
+.readouts .big { grid-column: 1 / -1; }
+.readouts .big dd { font-size: 2.1rem; font-stretch: 112%; font-weight: 720; line-height: 1.1; }
+.readouts .note { font-size: 12.5px; color: var(--ink-2); font-weight: 400; display: block; }
+
+.notes { margin-top: 30px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px 28px; }
+.notes h2 { font-size: 1.05rem; font-stretch: 110%; margin: 0 0 4px; }
+.notes p { margin: 0; color: var(--ink-2); max-width: 62ch; font-size: 14.5px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<a href="../simulators.html" style="position:fixed;left:12px;bottom:12px;z-index:2147483647;font:500 13px/1 system-ui,sans-serif;padding:8px 12px;border-radius:999px;background:rgba(20,30,45,.85);color:#fff;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25)">&larr; All simulators</a>
+<div class="wrap">
+  <header>
+    <h1 id="title">Repulsion on the sphere</h1>
+    <p id="intro">Agents live on the unit sphere and push each other apart. Pick how many there are, how they repel, and where they start, then watch whether they end up evenly spread or crowded together.</p>
+  </header>
+
+  <div class="layout">
+    <section class="stage" aria-label="Simulation view">
+      <div class="sphere-box">
+        <canvas id="sphere" tabindex="0" aria-label="Agents on the sphere. Drag or use the arrow keys to rotate the view."></canvas>
+        <span class="sphere-hint" id="stageHint">Drag to rotate</span>
+      </div>
+      <div class="legend"><span>Crowded</span><span class="bar" aria-hidden="true"></span><span>Evenly spaced</span><span>Colour shows each agent’s distance to its nearest neighbour.</span></div>
+    </section>
+
+    <section class="charts-area" aria-label="History">
+      <div class="charts">
+        <figure>
+          <figcaption id="sepCap">Closest pair × √N</figcaption>
+          <canvas id="chartSep" aria-label="Chart of the closest pair over time"></canvas>
+          <p class="key" id="sepKey">Dashed lines: Fibonacci lattice (3.10) and best possible (about 3.81). Time axis is logarithmic.</p>
+        </figure>
+        <figure>
+          <figcaption>Evenness (mesh ratio, log scale)</figcaption>
+          <canvas id="chartMesh" aria-label="Chart of mesh ratio over time"></canvas>
+          <p class="key">Dashed line: perfect hexagonal pattern (1.15). Lower is more even.</p>
+        </figure>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="Settings and measurements">
+      <fieldset>
+        <legend>Surface</legend>
+        <div class="seg" id="surfaceSeg" role="group" aria-label="Surface">
+          <button type="button" data-surface="sphere" aria-pressed="true">Sphere</button>
+          <button type="button" data-surface="flat" aria-pressed="false">Flat region</button>
+        </div>
+        <div class="row" id="shapeRow" hidden>
+          <label for="shape">Region</label>
+          <select id="shape">
+            <option value="disc">Disc</option>
+            <option value="square">Square</option>
+            <option value="rect">Rectangle</option>
+            <option value="annulus">Ring (annulus)</option>
+            <option value="L">L-shape</option>
+            <option value="periodic">Periodic square (no walls)</option>
+          </select>
+          <p class="hint" id="shapeHint"></p>
+        </div>
+        <div class="row" id="regionParamRow" hidden>
+          <label for="regionParam"><span id="regionParamLabel">Aspect ratio</span> <output id="regionParamOut"></output></label>
+          <input type="range" id="regionParam" min="1" max="4" step="0.1" value="2">
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Agents</legend>
+        <div class="row">
+          <label for="nRange">Number of agents</label>
+          <div class="nrow">
+            <input type="range" id="nRange" min="3" max="2000" step="1" value="300">
+            <input type="number" id="nNum" min="3" max="2000" step="1" value="300" aria-label="Number of agents">
+          </div>
+          <p class="hint" id="nHint"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Interaction</legend>
+        <div class="seg" id="typeSeg" role="group" aria-label="Interaction type">
+          <button type="button" data-type="linear" aria-pressed="false">Linear</button>
+          <button type="button" data-type="coulomb" aria-pressed="true">Coulomb</button>
+          <button type="button" data-type="weighted" aria-pressed="false">Distance-weighted</button>
+          <button type="button" data-type="nearest" aria-pressed="false">Nearest neighbour</button>
+          <button type="button" data-type="softmin" aria-pressed="false">Softmin-weighted</button>
+          <button type="button" data-type="power" aria-pressed="false">Power law</button>
+        </div>
+        <div class="formula" id="formula"></div>
+        <div class="row" id="epsRow" hidden>
+          <label for="eps">Softening ε <output id="epsOut"></output></label>
+          <input type="range" id="eps" min="-4" max="1" step="0.05" value="-1.5">
+          <p class="hint" id="epsHint"></p>
+        </div>
+        <div class="row" id="tauRow" hidden>
+          <label for="tau">Softness τ <output id="tauOut"></output></label>
+          <input type="range" id="tau" min="-1.7" max="0.7" step="0.02" value="-0.52">
+          <p class="hint" id="tauHint"></p>
+        </div>
+        <div class="row" id="expRow" hidden>
+          <label for="sExp">Exponent s <output id="sExpOut">5</output></label>
+          <input type="range" id="sExp" min="0" max="12" step="0.25" value="5">
+          <p class="hint" id="sExpHint"></p>
+        </div>
+        <div class="row" id="rangeRow" hidden>
+          <label for="rangeMult">Sensing range <output id="rangeOut">Unlimited</output></label>
+          <input type="range" id="rangeMult" min="0.6" max="6.2" step="0.1" value="6.2">
+          <p class="hint" id="rangeHint"></p>
+        </div>
+        <div class="row" id="stepRow" hidden>
+          <label for="stepLen">Step length <output id="stepOut">2%</output></label>
+          <input type="range" id="stepLen" min="0.5" max="20" step="0.5" value="2">
+          <p class="hint" id="stepHint"></p>
+        </div>
+        <div class="row" id="wsRow">
+          <label for="ws">Pair-weight randomness <output id="wsOut">0</output></label>
+          <input type="range" id="ws" min="0" max="0.9" step="0.01" value="0">
+          <p class="hint">Each pair’s push is multiplied by a fixed random factor between 1 − r and 1 + r. At 0, all pairs are equal.</p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Start positions</legend>
+        <div class="row">
+          <label for="start">Initial distribution</label>
+          <select id="start">
+            <option value="uniform">Uniform random</option>
+            <option value="fibonacci">Fibonacci lattice (nearly even)</option>
+            <option value="hemisphere">Random on one hemisphere</option>
+            <option value="cap">Random in a small cap</option>
+            <option value="two">Two clusters (70% and 30%)</option>
+            <option value="four">Four clusters</option>
+            <option value="circle">On one great circle</option>
+          </select>
+        </div>
+        <div class="row" id="spreadRow" hidden>
+          <label for="spread"><span id="spreadLabel">Cluster size</span> <output id="spreadOut"></output></label>
+          <input type="range" id="spread" min="1" max="60" step="1" value="10">
+        </div>
+        <div class="row">
+          <label for="seed">Random seed</label>
+          <input type="number" id="seed" min="1" max="999999" step="1" value="1">
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Run</legend>
+        <div class="buttons">
+          <button type="button" class="btn primary" id="runBtn">Pause</button>
+          <button type="button" class="btn" id="restartBtn">Restart</button>
+          <button type="button" class="btn" id="newBtn">New random start</button>
+          <button type="button" class="btn" id="nudgeBtn">Nudge agents</button>
+          <button type="button" class="btn" id="addBtn">Add 10% at a spot</button>
+          <button type="button" class="btn" id="removeBtn">Remove 10%</button>
+        </div>
+        <div class="row">
+          <label for="speed">Steps per frame <output id="speedOut">20</output></label>
+          <input type="range" id="speed" min="1" max="200" step="1" value="20">
+        </div>
+        <label class="check" id="spinWrap"><input type="checkbox" id="spin"> Spin the view</label>
+        <p class="status" id="status" aria-live="polite"></p>
+      </fieldset>
+
+      <dl class="readouts" aria-live="off">
+        <div class="big"><dt id="rSepLab">Closest pair × √N (radians)</dt><dd id="rSep">–</dd><span class="note" id="rSepNote">Fibonacci lattice 3.10, best possible about 3.81</span></div>
+        <div><dt id="rSepDegLab">Closest pair</dt><dd id="rSepDeg">–</dd></div>
+        <div><dt>Evenness (mesh ratio)</dt><dd id="rMesh">–</dd><span class="note">1.15 is a perfect hexagonal pattern</span></div>
+        <div><dt>Crowded agents</dt><dd id="rCrowd">–</dd><span class="note">Nearest neighbour under 10% of even spacing</span></div>
+        <div id="meanBox"><dt>Centre-of-mass offset</dt><dd id="rMean">–</dd></div>
+        <div id="wallBox" hidden><dt>On a wall</dt><dd id="rWall">–</dd></div>
+        <div id="coreBox" hidden><dt>Core density ratio</dt><dd id="rCore">–</dd><span class="note">Density in the inner half of the area ÷ mean density. 1 is uniform. The row of agents on the walls pulls it below 1 by an amount that shrinks as N grows.</span></div>
+        <div><dt>Simulated time</dt><dd id="rTime">–</dd></div>
+        <div><dt>Fastest agent speed</dt><dd id="rSpeed">–</dd></div>
+      </dl>
+    </aside>
+  </div>
+
+  <section class="notes" aria-label="Notes">
+    <div>
+      <h2>Linear</h2>
+      <p>The weight doesn’t depend on distance, so the push between two agents fades as they get close. Only the centre of mass is controlled: from a random start the agents barely move, and from a cap they spread just enough to centre the swarm. Random pair weights don’t prevent near-collisions.</p>
+    </div>
+    <div>
+      <h2>Coulomb</h2>
+      <p>The push grows without bound as two agents approach, so they never collide. From almost any start the agents spread evenly. A start exactly on a great circle stays on that circle forever; nudge the agents to watch them leave it.</p>
+    </div>
+    <div>
+      <h2>Distance-weighted</h2>
+      <p>The weight 1/(ε + d²) grows as agents approach but stays finite. When √ε is smaller than the even spacing it behaves like Coulomb. When √ε is larger, agents spread only coarsely and very slowly, much like the linear case.</p>
+    </div>
+    <div>
+      <h2>Nearest neighbour</h2>
+      <p>Each agent reacts only to its single closest neighbour and steps away from it at constant speed, so no agent ever stops. Once the agents are spread out they keep jittering by about one step length; the colour and the closest-pair readout show how even the jittering arrangement is. Time here equals the distance each agent has travelled.</p>
+    </div>
+    <div>
+      <h2>Softmin-weighted</h2>
+      <p>Each agent moves away from every other agent, with the directions averaged using softmin weights of the distances. Small τ recovers the nearest-neighbour rule; large τ weights all agents nearly equally and spreads slowly. Because opposing directions cancel, agents can come to rest. In tests at N = 300, τ near 0.3 gave the most even spread.</p>
+    </div>
+    <div>
+      <h2>Power law</h2>
+      <p>Each agent moves away from every other agent, with directions averaged using weights proportional to d<sup>−(s+1)</sup>. This is a gradient flow of the energy Σ d<sup>−s</sup> with a positive gain per agent, so it has the same resting arrangements and the same stability. No setting depends on N. When s is larger than 2, the dimension of the surface, each agent mostly feels its near neighbours and the agents spread evenly. When s is smaller, distant agents matter, and in a region with walls the agents crowd towards the walls (at s = 0 nearly all of them end up on the wall).</p>
+    </div>
+    <div>
+      <h2>Flat regions</h2>
+      <p>Agents move in a planar region and slide along its walls. They are not pushed away from walls, so with a large exponent a single row of agents settles on each wall and the interior is nearly uniform. Click inside the region to drop an agent, or add and remove agents with the buttons to watch the spacing adapt. The periodic square has no walls: an agent leaving one side reappears on the opposite side.</p>
+    </div>
+    <div>
+      <h2>How the numbers are computed</h2>
+      <p>Closest pair is the smallest angle between any two agents; multiplying by √N makes different N comparable. Mesh ratio is twice the radius of the largest empty circle divided by the closest pair, so gaps and crowding both raise it. Pushes are projected onto the sphere and scaled by 1/N; time steps adapt to the forces. In a flat region the even spacing is that of a hexagonal pattern filling the area, and the mesh ratio uses the largest empty circle centred inside the region.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+// ---- Simulation core: agents on the unit sphere, pairwise repulsion ----
+const SPACING_CONST = 3.809; // best-possible spacing ~ 3.809/sqrt(N) (chord, unit sphere)
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// deterministic per-pair uniform number in [0,1)
+function pairHash(i, j, seed) {
+  let a = i < j ? i : j, b = i < j ? j : i;
+  let h = (a * 73856093) ^ (b * 19349663) ^ (seed * 83492791);
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+  h = h ^ (h >>> 16);
+  return (h >>> 0) / 4294967296;
+}
+
+function makeSim() {
+  const sim = {
+    N: 0, X: null, F: null, K: null, nn2: null, t: 0, steps: 0,
+    type: 'coulomb', eps: 0.03, wspread: 0, seed: 1,
+    vmax: 0, lastDt: 0,
+  };
+
+  function gaussian(r) {
+    let u = 0, v = 0;
+    while (u === 0) u = r();
+    v = r();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  function capPoint(r, centre, angDeg, out, k) {
+    // uniform in spherical cap of half-angle angDeg around centre
+    const c = Math.cos(angDeg * Math.PI / 180);
+    const z = c + (1 - c) * r(), phi = 2 * Math.PI * r(), s = Math.sqrt(Math.max(0, 1 - z * z));
+    const lx = s * Math.cos(phi), ly = s * Math.sin(phi), lz = z;
+    // orthonormal frame with e3 = centre
+    const [cx, cy, cz] = centre;
+    let ax = Math.abs(cx) < 0.9 ? 1 : 0, ay = ax ? 0 : 1, az = 0;
+    let ux = ay * cz - az * cy, uy = az * cx - ax * cz, uz = ax * cy - ay * cx;
+    const un = Math.hypot(ux, uy, uz); ux /= un; uy /= un; uz /= un;
+    const vx = cy * uz - cz * uy, vy = cz * ux - cx * uz, vz = cx * uy - cy * ux;
+    out[3 * k] = lx * ux + ly * vx + lz * cx;
+    out[3 * k + 1] = lx * uy + ly * vy + lz * cy;
+    out[3 * k + 2] = lx * uz + ly * vz + lz * cz;
+  }
+
+  sim.init = function (N, start, spread, seed) {
+    sim.N = N; sim.seed = seed;
+    sim.X = new Float64Array(3 * N); sim.F = new Float64Array(3 * N);
+    sim.K = new Float64Array(N); sim.nn2 = new Float64Array(N);
+    sim.t = 0; sim.steps = 0;
+    const r = mulberry32(seed * 7919 + 17), X = sim.X;
+    const randCentre = () => { let x = gaussian(r), y = gaussian(r), z = gaussian(r); const n = Math.hypot(x, y, z); return [x / n, y / n, z / n]; };
+    for (let k = 0; k < N; k++) {
+      if (start === 'uniform') {
+        let x = gaussian(r), y = gaussian(r), z = gaussian(r), n = Math.hypot(x, y, z);
+        X[3 * k] = x / n; X[3 * k + 1] = y / n; X[3 * k + 2] = z / n;
+      } else if (start === 'fibonacci') {
+        const i = k + 0.5, ph = Math.acos(1 - 2 * i / N), th = Math.PI * (1 + Math.sqrt(5)) * i;
+        X[3 * k] = Math.cos(th) * Math.sin(ph); X[3 * k + 1] = Math.sin(th) * Math.sin(ph); X[3 * k + 2] = Math.cos(ph);
+      } else if (start === 'hemisphere') {
+        capPoint(r, [0, 0, 1], 90, X, k);
+      } else if (start === 'cap') {
+        capPoint(r, [0, 0, 1], spread, X, k);
+      } else if (start === 'two') {
+        capPoint(r, k < Math.round(0.7 * N) ? [0, 0, 1] : [1, 0, 0], spread, X, k);
+      } else if (start === 'four') {
+        if (k === 0) sim._centres = [randCentre(), randCentre(), randCentre(), randCentre()];
+        capPoint(r, sim._centres[k % 4], spread, X, k);
+      } else if (start === 'circle') {
+        const th = 2 * Math.PI * r(), jit = spread * Math.PI / 180 * gaussian(r);
+        X[3 * k] = Math.cos(th) * Math.cos(jit); X[3 * k + 1] = Math.sin(th) * Math.cos(jit); X[3 * k + 2] = Math.sin(jit);
+      }
+    }
+  };
+
+  // One explicit step of  x_i' = P_{x_i} (1/N) sum_j w_ij g(d_ij) (x_i - x_j)
+  // Nearest-neighbour rule: every agent moves directly away from its closest neighbour
+  // at constant speed (synchronous update, step length = stepFrac x even spacing).
+  sim.stepFrac = 0.02;
+  function stepNearest() {
+    const N = sim.N, X = sim.X, nn2 = sim.nn2, D = sim.F;
+    if (!sim.nnIdx || sim.nnIdx.length !== N) sim.nnIdx = new Int32Array(N);
+    const nnIdx = sim.nnIdx;
+    nn2.fill(Infinity); nnIdx.fill(-1);
+    for (let i = 0; i < N; i++) {
+      const xi = X[3 * i], yi = X[3 * i + 1], zi = X[3 * i + 2];
+      let bi = nn2[i], bj = nnIdx[i];
+      for (let j = i + 1; j < N; j++) {
+        const dx = xi - X[3 * j], dy = yi - X[3 * j + 1], dz = zi - X[3 * j + 2];
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < bi) { bi = d2; bj = j; }
+        if (d2 < nn2[j]) { nn2[j] = d2; nnIdx[j] = i; }
+      }
+      nn2[i] = bi; nnIdx[i] = bj;
+    }
+    // directions first, then move everyone at once
+    for (let i = 0; i < N; i++) {
+      const j = nnIdx[i];
+      const x = X[3 * i], y = X[3 * i + 1], z = X[3 * i + 2];
+      let ux = x - X[3 * j], uy = y - X[3 * j + 1], uz = z - X[3 * j + 2];
+      const rad = ux * x + uy * y + uz * z;
+      ux -= rad * x; uy -= rad * y; uz -= rad * z;
+      let n = Math.hypot(ux, uy, uz);
+      if (n < 1e-14) {
+        // coincident neighbour: pick a pseudo-random tangent direction
+        const ax = Math.abs(x) < 0.9 ? 1 : 0, ay = ax ? 0 : 1;
+        let e1x = ay * z, e1y = -ax * z, e1z = ax * y - ay * x;
+        const e1n = Math.hypot(e1x, e1y, e1z); e1x /= e1n; e1y /= e1n; e1z /= e1n;
+        const e2x = y * e1z - z * e1y, e2y = z * e1x - x * e1z, e2z = x * e1y - y * e1x;
+        const th = 2 * Math.PI * pairHash(i, sim.steps + 1, sim.seed);
+        ux = Math.cos(th) * e1x + Math.sin(th) * e2x; uy = Math.cos(th) * e1y + Math.sin(th) * e2y; uz = Math.cos(th) * e1z + Math.sin(th) * e2z;
+        n = 1;
+      }
+      D[3 * i] = ux / n; D[3 * i + 1] = uy / n; D[3 * i + 2] = uz / n;
+    }
+    const h = sim.stepFrac * SPACING_CONST / Math.sqrt(N);
+    for (let i = 0; i < N; i++) {
+      const x = X[3 * i] + h * D[3 * i], y = X[3 * i + 1] + h * D[3 * i + 1], z = X[3 * i + 2] + h * D[3 * i + 2];
+      const n = Math.hypot(x, y, z);
+      X[3 * i] = x / n; X[3 * i + 1] = y / n; X[3 * i + 2] = z / n;
+    }
+    sim.vmax = 1; sim.lastDt = h; sim.t += h; sim.steps++;
+  }
+
+  // Softmin rule: velocity_i = c * sum_j w_ij u_ij, u_ij = unit tangent direction away from j,
+  // w_ij = exp(-d_ij/T) / sum_k exp(-d_ik/T), T = tau * even spacing.  c = 1, step = stepFrac * spacing.
+  sim.tau = 0.3; sim.neff = 0;
+  function stepSoftmin() {
+    const N = sim.N, X = sim.X, nn2 = sim.nn2, V = sim.F;
+    const a = SPACING_CONST / Math.sqrt(N), T = sim.tau * a, invT = 1 / T;
+    if (!sim.S || sim.S.length !== N) { sim.S = new Float64Array(N); sim.Q = new Float64Array(N); sim.dmin = new Float64Array(N); }
+    const S = sim.S, Q = sim.Q, dmin = sim.dmin;
+    nn2.fill(Infinity);
+    for (let i = 0; i < N; i++) {
+      const xi = X[3 * i], yi = X[3 * i + 1], zi = X[3 * i + 2];
+      let bi = nn2[i];
+      for (let j = i + 1; j < N; j++) {
+        const dx = xi - X[3 * j], dy = yi - X[3 * j + 1], dz = zi - X[3 * j + 2];
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < bi) bi = d2;
+        if (d2 < nn2[j]) nn2[j] = d2;
+      }
+      nn2[i] = bi;
+    }
+    for (let i = 0; i < N; i++) dmin[i] = Math.sqrt(nn2[i]);
+    V.fill(0); S.fill(0); Q.fill(0);
+    const CUT = 36;
+    for (let i = 0; i < N; i++) {
+      const xi = X[3 * i], yi = X[3 * i + 1], zi = X[3 * i + 2], di = dmin[i];
+      let vx = 0, vy = 0, vz = 0, si = 0, qi = 0;
+      for (let j = i + 1; j < N; j++) {
+        const dx = xi - X[3 * j], dy = yi - X[3 * j + 1], dz = zi - X[3 * j + 2];
+        const d2 = dx * dx + dy * dy + dz * dz, d = Math.sqrt(d2);
+        const ai = (d - di) * invT, aj = (d - dmin[j]) * invT;
+        if (ai > CUT && aj > CUT) continue;
+        const s = 1 - d2 / 4;
+        const norm = (s > 1e-12 && d > 1e-15) ? 1 / (d * Math.sqrt(s)) : 0;
+        if (ai <= CUT) { const e = Math.exp(-ai); si += e; qi += e * e; const k = e * norm; vx += k * dx; vy += k * dy; vz += k * dz; }
+        if (aj <= CUT) { const e = Math.exp(-aj); S[j] += e; Q[j] += e * e; const k = e * norm; V[3 * j] -= k * dx; V[3 * j + 1] -= k * dy; V[3 * j + 2] -= k * dz; }
+      }
+      V[3 * i] += vx; V[3 * i + 1] += vy; V[3 * i + 2] += vz; S[i] += si; Q[i] += qi;
+    }
+    let vmax = 0, neff = 0;
+    for (let i = 0; i < N; i++) {
+      const x = X[3 * i], y = X[3 * i + 1], z = X[3 * i + 2];
+      let vx = V[3 * i] / S[i], vy = V[3 * i + 1] / S[i], vz = V[3 * i + 2] / S[i];
+      const rad = vx * x + vy * y + vz * z;
+      vx -= rad * x; vy -= rad * y; vz -= rad * z;
+      V[3 * i] = vx; V[3 * i + 1] = vy; V[3 * i + 2] = vz;
+      const v = Math.hypot(vx, vy, vz); if (v > vmax) vmax = v;
+      neff += S[i] * S[i] / Q[i];
+    }
+    const h = sim.stepFrac * a;
+    for (let i = 0; i < N; i++) {
+      const x = X[3 * i] + h * V[3 * i], y = X[3 * i + 1] + h * V[3 * i + 1], z = X[3 * i + 2] + h * V[3 * i + 2];
+      const n = Math.hypot(x, y, z);
+      X[3 * i] = x / n; X[3 * i + 1] = y / n; X[3 * i + 2] = z / n;
+    }
+    sim.neff = neff / N; sim.vmax = vmax; sim.lastDt = h; sim.t += h; sim.steps++;
+  }
+
+  // Power law: velocity_i = sum_j w_ij u_ij along the sphere, w_ij = d_ij^-(s+1) cut(d_ij) / sum_k (...),
+  // u_ij = tangent part of (x_i - x_j)/d_ij (gradient of the chord distance; smooth at antipodes).
+  sim.sExp = 5; sim.range = Infinity;
+  function stepPower() {
+    const N = sim.N, X = sim.X, nn2 = sim.nn2, V = sim.F;
+    if (!sim.Sw || sim.Sw.length !== N) sim.Sw = new Float64Array(N);
+    const Sw = sim.Sw, p = sim.sExp + 1, e4 = Math.round(4 * p), a = SPACING_CONST / Math.sqrt(N);
+    const R = sim.range * a, R2 = R * R, wcut = 0.3 * R, finiteR = isFinite(R), floor2 = 1e-18 * a * a;
+    V.fill(0); Sw.fill(0); nn2.fill(Infinity);
+    for (let i = 0; i < N; i++) {
+      const xi = X[3 * i], yi = X[3 * i + 1], zi = X[3 * i + 2];
+      let vx = 0, vy = 0, vz = 0, si = 0, nni = nn2[i];
+      for (let j = i + 1; j < N; j++) {
+        const dx = xi - X[3 * j], dy = yi - X[3 * j + 1], dz = zi - X[3 * j + 2];
+        let d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < nni) nni = d2;
+        if (d2 < nn2[j]) nn2[j] = d2;
+        if (finiteR && d2 >= R2) continue;
+        if (d2 < floor2) d2 = floor2;
+        const d = Math.sqrt(d2);
+        let b = 1 / Math.sqrt(d), e = e4 >> 1, w = 1;
+        if (e4 & 1) { b = 1 / Math.sqrt(Math.sqrt(d)); e = e4; }
+        while (e) { if (e & 1) w *= b; b *= b; e >>= 1; }
+        if (finiteR) { let q = (R - d) / wcut; if (q < 1) { q = q < 0 ? 0 : q; w *= q * q * (3 - 2 * q); } }
+        if (w === 0) continue;
+        const k = w / d, gx = k * dx, gy = k * dy, gz = k * dz;
+        vx += gx; vy += gy; vz += gz; si += w;
+        V[3 * j] -= gx; V[3 * j + 1] -= gy; V[3 * j + 2] -= gz; Sw[j] += w;
+      }
+      V[3 * i] += vx; V[3 * i + 1] += vy; V[3 * i + 2] += vz; Sw[i] += si; nn2[i] = nni;
+    }
+    const h = sim.stepFrac * a;
+    let vmax = 0;
+    for (let i = 0; i < N; i++) {
+      if (!(Sw[i] > 0)) continue;
+      const x = X[3 * i], y = X[3 * i + 1], z = X[3 * i + 2];
+      let vx = V[3 * i] / Sw[i], vy = V[3 * i + 1] / Sw[i], vz = V[3 * i + 2] / Sw[i];
+      const rad = vx * x + vy * y + vz * z;
+      vx -= rad * x; vy -= rad * y; vz -= rad * z;
+      const v = Math.hypot(vx, vy, vz); if (v > vmax) vmax = v;
+      const nx = x + h * vx, ny = y + h * vy, nz = z + h * vz, n = Math.hypot(nx, ny, nz);
+      X[3 * i] = nx / n; X[3 * i + 1] = ny / n; X[3 * i + 2] = nz / n;
+    }
+    sim.vmax = vmax; sim.lastDt = h; sim.t += h; sim.steps++;
+  }
+  sim.spacing = () => SPACING_CONST / Math.sqrt(Math.max(1, sim.N));
+  sim.setX = function (Xn) {
+    const N = Xn.length / 3;
+    sim.N = N; sim.X = Xn; sim.F = new Float64Array(3 * N); sim.K = new Float64Array(N); sim.nn2 = new Float64Array(N);
+  };
+  sim.addCluster = function (count, rng) {
+    let cx = gaussian(rng), cy = gaussian(rng), cz = gaussian(rng); const cn = Math.hypot(cx, cy, cz);
+    const ang = 0.3 * sim.spacing() * Math.sqrt(count) * 180 / Math.PI;
+    const Xn = new Float64Array(sim.X.length + 3 * count); Xn.set(sim.X);
+    for (let k = 0; k < count; k++) capPoint(rng, [cx / cn, cy / cn, cz / cn], ang, Xn, sim.N + k);
+    sim.setX(Xn);
+  };
+  sim.removeRandom = function (count, rng) {
+    const N = sim.N, keep = Array.from({ length: N }, (_, i) => i);
+    for (let k = N - 1; k > 0; k--) { const j = Math.floor(rng() * (k + 1)); const tmp = keep[k]; keep[k] = keep[j]; keep[j] = tmp; }
+    const kept = keep.slice(0, N - count).sort((u, v) => u - v), Xn = new Float64Array(3 * kept.length);
+    kept.forEach((i, k) => { Xn[3 * k] = sim.X[3 * i]; Xn[3 * k + 1] = sim.X[3 * i + 1]; Xn[3 * k + 2] = sim.X[3 * i + 2]; });
+    sim.setX(Xn);
+  };
+
+  sim.step = function () {
+    const N = sim.N, X = sim.X, F = sim.F, K = sim.K, nn2 = sim.nn2;
+    const type = sim.type, eps = sim.eps, ws = sim.wspread, seed = sim.seed;
+    if (type === 'nearest') return stepNearest();
+    if (type === 'softmin') return stepSoftmin();
+    if (type === 'power') return stepPower();
+    F.fill(0); K.fill(0); nn2.fill(Infinity);
+    for (let i = 0; i < N; i++) {
+      const xi = X[3 * i], yi = X[3 * i + 1], zi = X[3 * i + 2];
+      let fx = 0, fy = 0, fz = 0, ki = 0, nni = nn2[i];
+      for (let j = i + 1; j < N; j++) {
+        const dx = xi - X[3 * j], dy = yi - X[3 * j + 1], dz = zi - X[3 * j + 2];
+        let d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < nni) nni = d2;
+        if (d2 < nn2[j]) nn2[j] = d2;
+        let g, kk;
+        if (type === 'linear') { g = 1; kk = 1; }
+        else if (type === 'coulomb') {
+          if (d2 < 1e-18) d2 = 1e-18;
+          const d = Math.sqrt(d2); g = 1 / (d2 * d); kk = 4 * g;
+        } else {
+          const den = eps + d2; g = 1 / den; kk = g + 2 * d2 * g * g;
+        }
+        if (ws > 0) { const w = 1 + ws * (2 * pairHash(i, j, seed) - 1); g *= w; kk *= w; }
+        const gx = g * dx, gy = g * dy, gz = g * dz;
+        fx += gx; fy += gy; fz += gz;
+        F[3 * j] -= gx; F[3 * j + 1] -= gy; F[3 * j + 2] -= gz;
+        K[j] += kk; ki += kk;
+      }
+      F[3 * i] += fx; F[3 * i + 1] += fy; F[3 * i + 2] += fz;
+      K[i] += ki; nn2[i] = nni;
+    }
+    let vmax = 0, kmax = 0;
+    const invN = 1 / N;
+    for (let i = 0; i < N; i++) {
+      const x = X[3 * i], y = X[3 * i + 1], z = X[3 * i + 2];
+      let fx = F[3 * i] * invN, fy = F[3 * i + 1] * invN, fz = F[3 * i + 2] * invN;
+      const rad = fx * x + fy * y + fz * z;
+      fx -= rad * x; fy -= rad * y; fz -= rad * z;
+      F[3 * i] = fx; F[3 * i + 1] = fy; F[3 * i + 2] = fz;
+      const v = Math.hypot(fx, fy, fz); if (v > vmax) vmax = v;
+      const k = K[i] * invN + Math.abs(rad); if (k > kmax) kmax = k;
+    }
+    const a = SPACING_CONST / Math.sqrt(N);
+    let dt = 0.5;
+    if (kmax > 0) dt = Math.min(dt, 0.4 / kmax);
+    if (vmax > 0) dt = Math.min(dt, 0.1 * a / vmax);
+    for (let i = 0; i < N; i++) {
+      let x = X[3 * i] + dt * F[3 * i], y = X[3 * i + 1] + dt * F[3 * i + 1], z = X[3 * i + 2] + dt * F[3 * i + 2];
+      const n = Math.hypot(x, y, z);
+      X[3 * i] = x / n; X[3 * i + 1] = y / n; X[3 * i + 2] = z / n;
+    }
+    sim.vmax = vmax; sim.lastDt = dt; sim.t += dt; sim.steps++;
+  };
+
+  sim.nudge = function (amount) {
+    const r = mulberry32((sim.steps + 1) * 104729 + sim.seed), N = sim.N, X = sim.X;
+    const a = amount * SPACING_CONST / Math.sqrt(N);
+    for (let i = 0; i < N; i++) {
+      let x = X[3 * i] + a * gaussian(r), y = X[3 * i + 1] + a * gaussian(r), z = X[3 * i + 2] + a * gaussian(r);
+      const n = Math.hypot(x, y, z); X[3 * i] = x / n; X[3 * i + 1] = y / n; X[3 * i + 2] = z / n;
+    }
+  };
+
+  // Metrics: separation (from nn2 of the last step), mesh ratio (probe + circumcentre refinement), centroid
+  sim.metrics = function () {
+    const N = sim.N, X = sim.X;
+    // nearest-neighbour distances (fresh, O(N^2))
+    const nn2 = new Float64Array(N).fill(Infinity);
+    for (let i = 0; i < N; i++) {
+      const xi = X[3 * i], yi = X[3 * i + 1], zi = X[3 * i + 2];
+      for (let j = i + 1; j < N; j++) {
+        const dx = xi - X[3 * j], dy = yi - X[3 * j + 1], dz = zi - X[3 * j + 2];
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < nn2[i]) nn2[i] = d2;
+        if (d2 < nn2[j]) nn2[j] = d2;
+      }
+    }
+    sim.nn2 = nn2;
+    let minc2 = Infinity; for (let i = 0; i < N; i++) if (nn2[i] < minc2) minc2 = nn2[i];
+    const chordToAng = (c) => 2 * Math.asin(Math.min(1, c / 2));
+    const sep = chordToAng(Math.sqrt(minc2));
+    const a = SPACING_CONST / Math.sqrt(N);
+    let crowded = 0; for (let i = 0; i < N; i++) if (Math.sqrt(nn2[i]) < 0.1 * a) crowded++;
+    let cx = 0, cy = 0, cz = 0; for (let i = 0; i < N; i++) { cx += X[3 * i]; cy += X[3 * i + 1]; cz += X[3 * i + 2]; }
+    const centroid = Math.hypot(cx, cy, cz) / N;
+
+    // covering radius: Fibonacci probes, then refine the worst probes to circumcentres
+    const M = Math.min(12000, Math.max(600, 6 * N));
+    const pd = new Float64Array(M), P = new Float64Array(3 * M);
+    for (let k = 0; k < M; k++) {
+      const i = k + 0.5, ph = Math.acos(1 - 2 * i / M), th = Math.PI * (1 + Math.sqrt(5)) * i;
+      const qx = Math.cos(th) * Math.sin(ph), qy = Math.sin(th) * Math.sin(ph), qz = Math.cos(ph);
+      // fixed generic rotation so probes never align with lattice-like configurations
+      const px = 0.36 * qx + 0.48 * qy - 0.80 * qz, py = -0.80 * qx + 0.60 * qy + 0.00 * qz, pz = 0.48 * qx + 0.64 * qy + 0.60 * qz;
+      P[3 * k] = px; P[3 * k + 1] = py; P[3 * k + 2] = pz;
+      let best = Infinity;
+      for (let j = 0; j < N; j++) {
+        const dx = px - X[3 * j], dy = py - X[3 * j + 1], dz = pz - X[3 * j + 2];
+        const d2 = dx * dx + dy * dy + dz * dz; if (d2 < best) best = d2;
+      }
+      pd[k] = best;
+    }
+    const order = Array.from({ length: M }, (_, k) => k).sort((u, v) => pd[v] - pd[u]).slice(0, 96);
+    let cov2 = pd[order[0]];
+    const nearestK = (px, py, pz, K) => {
+      const b = new Array(K).fill(Infinity), id = new Array(K).fill(-1);
+      for (let j = 0; j < N; j++) {
+        const dx = px - X[3 * j], dy = py - X[3 * j + 1], dz = pz - X[3 * j + 2];
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < b[K - 1]) {
+          let q = K - 1;
+          while (q > 0 && b[q - 1] > d2) { b[q] = b[q - 1]; id[q] = id[q - 1]; q--; }
+          b[q] = d2; id[q] = j;
+        }
+      }
+      return { b, id };
+    };
+    const triples = [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]];
+    if (N >= 4) for (const k of order) {
+      let px = P[3 * k], py = P[3 * k + 1], pz = P[3 * k + 2], cur = pd[k];
+      for (let it = 0; it < 5; it++) {
+        const { id } = nearestK(px, py, pz, 4);
+        let best = cur, bx = px, by = py, bz = pz;
+        for (const tr of triples) {
+          const A = tr.map(q => id[q]);
+          const ux = X[3 * A[1]] - X[3 * A[0]], uy = X[3 * A[1] + 1] - X[3 * A[0] + 1], uz = X[3 * A[1] + 2] - X[3 * A[0] + 2];
+          const vx = X[3 * A[2]] - X[3 * A[0]], vy = X[3 * A[2] + 1] - X[3 * A[0] + 1], vz = X[3 * A[2] + 2] - X[3 * A[0] + 2];
+          let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+          const nl = Math.hypot(nx, ny, nz); if (nl < 1e-14) continue;
+          nx /= nl; ny /= nl; nz /= nl;
+          if (nx * px + ny * py + nz * pz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+          const d0 = nearestK(nx, ny, nz, 1).b[0];
+          if (d0 > best) { best = d0; bx = nx; by = ny; bz = nz; }
+        }
+        if (best > cur) { cur = best; px = bx; py = by; pz = bz; } else break;
+      }
+      if (cur > cov2) cov2 = cur;
+    }
+    const cover = chordToAng(Math.sqrt(cov2));
+    return {
+      sep, sepScaled: sep * Math.sqrt(N), meshRatio: sep > 0 ? 2 * cover / sep : Infinity,
+      crowded, centroid, cover,
+    };
+  };
+  return sim;
+}
+// ---- Flat regions: agents in a planar domain with hard walls (or a periodic square) ----
+// Interaction (also available on the sphere): velocity_i = sum_j w_ij u_ij with
+// w_ij = d_ij^-(s+1) * cut(d_ij) / sum_k d_ik^-(s+1) * cut(d_ik), u_ij = unit direction away from j.
+// Without a cut-off this is a gradient flow of E = sum d_ij^-s (log energy at s = 0), with a positive gain per agent.
+function makeFlatSim() {
+  const sim = {
+    N: 0, X: null, V: null, Sw: null, nn2: null, t: 0, steps: 0,
+    type: 'power', sExp: 5, range: Infinity, stepFrac: 0.1, seed: 1, vmax: 0, lastDt: 0,
+    shape: 'disc', aspect: 2, inner: 0.4,
+  };
+  const hh = () => (sim.shape === 'rect' ? 1 / sim.aspect : 1);
+  sim.halfHeight = hh;
+  sim.periodic = () => sim.shape === 'periodic';
+  sim.area = function () {
+    switch (sim.shape) {
+      case 'disc': return Math.PI;
+      case 'rect': return 4 / sim.aspect;
+      case 'annulus': return Math.PI * (1 - sim.inner * sim.inner);
+      case 'L': return 3;
+      default: return 4;
+    }
+  };
+  // even spacing: hexagonal pattern with N agents filling the area
+  sim.spacing = () => Math.sqrt(2 * sim.area() / (Math.sqrt(3) * Math.max(1, sim.N)));
+  const wrap1 = (x) => { x = ((x + 1) % 2 + 2) % 2 - 1; return x; };
+  const minImg = (d) => d - 2 * Math.round(d / 2);
+  sim.inside = function (x, y) {
+    switch (sim.shape) {
+      case 'disc': return x * x + y * y <= 1;
+      case 'rect': return Math.abs(x) <= 1 && Math.abs(y) <= hh();
+      case 'annulus': { const r2 = x * x + y * y; return r2 <= 1 && r2 >= sim.inner * sim.inner; }
+      case 'L': return Math.abs(x) <= 1 && Math.abs(y) <= 1 && !(x > 0 && y > 0);
+      default: return Math.abs(x) <= 1 && Math.abs(y) <= 1;
+    }
+  };
+  // closest point of the region (hard walls); wraps for the periodic square
+  sim.project = function (x, y) {
+    switch (sim.shape) {
+      case 'disc': { const r = Math.hypot(x, y); return r > 1 ? [x / r, y / r] : [x, y]; }
+      case 'rect': { const h = hh(); return [Math.max(-1, Math.min(1, x)), Math.max(-h, Math.min(h, y))]; }
+      case 'annulus': {
+        const r = Math.hypot(x, y), ri = sim.inner;
+        if (r > 1) return [x / r, y / r];
+        if (r < ri) return r < 1e-12 ? [ri, 0] : [x * ri / r, y * ri / r];
+        return [x, y];
+      }
+      case 'square': return [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))];
+      case 'L': {
+        x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));
+        if (x > 0 && y > 0) { if (x < y) x = 0; else y = 0; }
+        return [x, y];
+      }
+      default: return [wrap1(x), wrap1(y)];
+    }
+  };
+  // distance to the nearest wall (Infinity without walls)
+  sim.distB = function (x, y) {
+    switch (sim.shape) {
+      case 'disc': return 1 - Math.hypot(x, y);
+      case 'rect': return Math.min(1 - Math.abs(x), hh() - Math.abs(y));
+      case 'annulus': { const r = Math.hypot(x, y); return Math.min(1 - r, r - sim.inner); }
+      case 'square': return Math.min(1 - Math.abs(x), 1 - Math.abs(y));
+      case 'L': return Math.min(1 - Math.abs(x), 1 - Math.abs(y), Math.hypot(Math.max(-x, 0), Math.max(-y, 0)));
+      default: return Infinity;
+    }
+  };
+  function gaussian(r) {
+    let u = 0; while (u === 0) u = r();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r());
+  }
+  function randomInside(r) {
+    for (let k = 0; k < 2000; k++) { const x = 2 * r() - 1, y = (2 * r() - 1) * hh(); if (sim.inside(x, y)) return [x, y]; }
+    return sim.project(0, 0);
+  }
+  function clusterPoint(r, c, rad) {
+    for (let k = 0; k < 400; k++) {
+      const th = 2 * Math.PI * r(), q = rad * Math.sqrt(r());
+      const x = c[0] + q * Math.cos(th), y = c[1] + q * Math.sin(th);
+      if (sim.inside(x, y)) return [x, y];
+    }
+    return sim.project(c[0], c[1]);
+  }
+  function anchors() {
+    const ri = sim.inner, m = (1 + ri) / 2;
+    switch (sim.shape) {
+      case 'annulus': return { blob: [0, m], a: [-m, 0], b: [m, 0] };
+      case 'L': return { blob: [-0.5, -0.5], a: [-0.5, 0.5], b: [0.5, -0.5] };
+      case 'rect': return { blob: [0, 0], a: [-0.5, 0], b: [0.5, 0] };
+      default: return { blob: [0, 0], a: [-0.45, 0], b: [0.5, 0] };
+    }
+  }
+  function alloc(N) {
+    sim.N = N; sim.V = new Float64Array(2 * N); sim.Sw = new Float64Array(N); sim.nn2 = new Float64Array(N);
+  }
+  sim.init = function (N, start, spread, seed) {
+    sim.seed = seed; alloc(N); sim.X = new Float64Array(2 * N); sim.t = 0; sim.steps = 0;
+    const r = mulberry32(seed * 7919 + 17), X = sim.X, A = anchors();
+    let lattice = null;
+    if (start === 'lattice') {
+      const a = 0.97 * Math.sqrt(2 * sim.area() / (Math.sqrt(3) * N)), ox = r() * a, oy = r() * a;
+      lattice = [];
+      const H = hh();
+      for (let row = -Math.ceil(H / (a * Math.sqrt(3) / 2)) - 1; row * a * Math.sqrt(3) / 2 <= H + a; row++) {
+        const y = oy + row * a * Math.sqrt(3) / 2;
+        for (let col = -Math.ceil(1 / a) - 2; col * a <= 1 + a; col++) {
+          const x = ox + (col + 0.5 * (row & 1)) * a;
+          if (sim.periodic() ? (x >= -1 && x < 1 && y >= -1 && y < 1) : sim.inside(x, y)) lattice.push([x, y]);
+        }
+      }
+      for (let k = lattice.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); const tmp = lattice[k]; lattice[k] = lattice[j]; lattice[j] = tmp; }
+    }
+    for (let k = 0; k < N; k++) {
+      let p;
+      if (start === 'lattice') p = k < lattice.length ? lattice[k] : randomInside(r);
+      else if (start === 'blob') p = clusterPoint(r, A.blob, spread / 100);
+      else if (start === 'two') p = clusterPoint(r, k < Math.round(0.7 * N) ? A.a : A.b, spread / 100);
+      else if (start === 'half') {
+        const left = k < Math.round(0.7 * N);
+        do { p = randomInside(r); } while (left ? p[0] >= 0 : p[0] < 0);
+      } else if (start === 'line') {
+        let tries = 0;
+        do { p = [2 * r() - 1, (spread / 100) * gaussian(r)]; tries++; } while (!sim.inside(p[0], p[1]) && tries < 400);
+        p = sim.project(p[0], p[1]);
+      } else p = randomInside(r);
+      X[2 * k] = p[0]; X[2 * k + 1] = p[1];
+    }
+  };
+  sim.setX = function (Xn) { alloc(Xn.length / 2); sim.X = Xn; };
+  sim.addCluster = function (count, rng) {
+    const a = sim.spacing(), c = randomInside(rng), rad = 0.3 * a * Math.sqrt(count);
+    const Xn = new Float64Array(sim.X.length + 2 * count); Xn.set(sim.X);
+    for (let k = 0; k < count; k++) { const p = clusterPoint(rng, c, rad); Xn[sim.X.length + 2 * k] = p[0]; Xn[sim.X.length + 2 * k + 1] = p[1]; }
+    sim.setX(Xn);
+  };
+  sim.addAt = function (x, y) {
+    const p = sim.project(x, y), Xn = new Float64Array(sim.X.length + 2); Xn.set(sim.X);
+    Xn[sim.X.length] = p[0]; Xn[sim.X.length + 1] = p[1]; sim.setX(Xn);
+  };
+  sim.removeRandom = function (count, rng) {
+    const N = sim.N, keep = Array.from({ length: N }, (_, i) => i);
+    for (let k = N - 1; k > 0; k--) { const j = Math.floor(rng() * (k + 1)); const tmp = keep[k]; keep[k] = keep[j]; keep[j] = tmp; }
+    const kept = keep.slice(0, N - count).sort((u, v) => u - v), Xn = new Float64Array(2 * kept.length);
+    kept.forEach((i, k) => { Xn[2 * k] = sim.X[2 * i]; Xn[2 * k + 1] = sim.X[2 * i + 1]; });
+    sim.setX(Xn);
+  };
+
+  sim.step = function () {
+    const N = sim.N, X = sim.X, V = sim.V, Sw = sim.Sw, nn2 = sim.nn2, per = sim.periodic();
+    const p = sim.sExp + 1, a = sim.spacing(), R = sim.range * a, R2 = R * R, wcut = 0.3 * R, floor2 = 1e-18 * a * a;
+    const finiteR = isFinite(R), e4 = Math.round(4 * p);
+    V.fill(0); Sw.fill(0); nn2.fill(Infinity);
+    for (let i = 0; i < N; i++) {
+      const xi = X[2 * i], yi = X[2 * i + 1];
+      let vx = 0, vy = 0, si = 0, nni = nn2[i];
+      for (let j = i + 1; j < N; j++) {
+        let dx = xi - X[2 * j], dy = yi - X[2 * j + 1];
+        if (per) { dx = minImg(dx); dy = minImg(dy); }
+        let d2 = dx * dx + dy * dy;
+        if (d2 < nni) nni = d2;
+        if (d2 < nn2[j]) nn2[j] = d2;
+        if (finiteR && d2 >= R2) continue;
+        if (d2 < floor2) {
+          const th = 2 * Math.PI * pairHash(i, j, sim.seed + sim.steps);
+          dx = Math.cos(th) * 1e-9 * a; dy = Math.sin(th) * 1e-9 * a; d2 = floor2;
+        }
+        const d = Math.sqrt(d2);
+        // w = d^-(s+1); s is a multiple of 1/4, so use (d^-1/4)^(4(s+1)) by repeated squaring
+        let b = 1 / Math.sqrt(Math.sqrt(d)), e = e4, w = 1;
+        while (e) { if (e & 1) w *= b; b *= b; e >>= 1; }
+        if (finiteR) { let q = (R - d) / wcut; if (q < 1) { q = q < 0 ? 0 : q; w *= q * q * (3 - 2 * q); } }
+        if (w === 0) continue;
+        const ux = w * dx / d, uy = w * dy / d;
+        vx += ux; vy += uy; si += w;
+        V[2 * j] -= ux; V[2 * j + 1] -= uy; Sw[j] += w;
+      }
+      V[2 * i] += vx; V[2 * i + 1] += vy; Sw[i] += si; nn2[i] = nni;
+    }
+    const h = sim.stepFrac * a;
+    let vmax = 0;
+    for (let i = 0; i < N; i++) {
+      if (!(Sw[i] > 0)) continue;
+      const x = X[2 * i], y = X[2 * i + 1];
+      const q = sim.project(x + h * V[2 * i] / Sw[i], y + h * V[2 * i + 1] / Sw[i]);
+      let mx = q[0] - x, my = q[1] - y;
+      if (per) { mx = minImg(mx); my = minImg(my); }
+      const v = Math.hypot(mx, my) / h; if (v > vmax) vmax = v;
+      X[2 * i] = q[0]; X[2 * i + 1] = q[1];
+    }
+    sim.vmax = vmax; sim.lastDt = h; sim.t += h; sim.steps++;
+  };
+
+  sim.nudge = function (amount) {
+    const r = mulberry32((sim.steps + 1) * 104729 + sim.seed), N = sim.N, X = sim.X, s = amount * sim.spacing();
+    for (let i = 0; i < N; i++) {
+      const q = sim.project(X[2 * i] + s * gaussian(r), X[2 * i + 1] + s * gaussian(r));
+      X[2 * i] = q[0]; X[2 * i + 1] = q[1];
+    }
+  };
+
+  function boundaryProbes(K) {
+    const pts = [];
+    const poly = (V) => {
+      let L = 0; for (let k = 0; k < V.length; k++) { const u = V[k], v = V[(k + 1) % V.length]; L += Math.hypot(v[0] - u[0], v[1] - u[1]); }
+      for (let k = 0; k < V.length; k++) {
+        const u = V[k], v = V[(k + 1) % V.length], len = Math.hypot(v[0] - u[0], v[1] - u[1]), m = Math.max(2, Math.round(K * len / L));
+        for (let q = 0; q < m; q++) { const t = q / m; pts.push([u[0] + t * (v[0] - u[0]), u[1] + t * (v[1] - u[1])]); }
+      }
+    };
+    const circ = (rad, m) => { for (let q = 0; q < m; q++) { const t = 2 * Math.PI * (q + 0.5) / m; pts.push([rad * Math.cos(t), rad * Math.sin(t)]); } };
+    switch (sim.shape) {
+      case 'disc': circ(1, K); break;
+      case 'annulus': circ(1, Math.round(K / (1 + sim.inner))); circ(sim.inner, Math.round(K * sim.inner / (1 + sim.inner))); break;
+      case 'rect': { const h = hh(); poly([[-1, -h], [1, -h], [1, h], [-1, h]]); break; }
+      case 'square': poly([[-1, -1], [1, -1], [1, 1], [-1, 1]]); break;
+      case 'L': poly([[-1, -1], [1, -1], [1, 0], [0, 0], [0, 1], [-1, 1]]); break;
+      default: break;
+    }
+    return pts;
+  }
+
+  sim.metrics = function () {
+    const N = sim.N, X = sim.X, per = sim.periodic(), a = sim.spacing();
+    const nn2 = new Float64Array(N).fill(Infinity);
+    for (let i = 0; i < N; i++) {
+      const xi = X[2 * i], yi = X[2 * i + 1];
+      for (let j = i + 1; j < N; j++) {
+        let dx = xi - X[2 * j], dy = yi - X[2 * j + 1];
+        if (per) { dx = minImg(dx); dy = minImg(dy); }
+        const d2 = dx * dx + dy * dy;
+        if (d2 < nn2[i]) nn2[i] = d2;
+        if (d2 < nn2[j]) nn2[j] = d2;
+      }
+    }
+    sim.nn2 = nn2;
+    let minc2 = Infinity, crowded = 0, wall = 0;
+    for (let i = 0; i < N; i++) {
+      if (nn2[i] < minc2) minc2 = nn2[i];
+      if (Math.sqrt(nn2[i]) < 0.1 * a) crowded++;
+      if (!per && sim.distB(X[2 * i], X[2 * i + 1]) < 1e-9 * a) wall++;
+    }
+    const sep = Math.sqrt(minc2);
+    const nearestK = (px, py, K) => {
+      const b = new Array(K).fill(Infinity), id = new Array(K).fill(-1), vx = new Array(K).fill(0), vy = new Array(K).fill(0);
+      for (let j = 0; j < N; j++) {
+        let dx = X[2 * j] - px, dy = X[2 * j + 1] - py;
+        if (per) { dx = minImg(dx); dy = minImg(dy); }
+        const d2 = dx * dx + dy * dy;
+        if (d2 < b[K - 1]) {
+          let q = K - 1;
+          while (q > 0 && b[q - 1] > d2) { b[q] = b[q - 1]; id[q] = id[q - 1]; vx[q] = vx[q - 1]; vy[q] = vy[q - 1]; q--; }
+          b[q] = d2; id[q] = j; vx[q] = dx; vy[q] = dy;
+        }
+      }
+      return { b, id, vx, vy };
+    };
+    // area probes on a fixed jittered grid, plus boundary probes
+    const M = Math.min(12000, Math.max(1500, 8 * N)), H = hh(), g = Math.sqrt(4 * H / M);
+    const probes = [], db = [];
+    const jr = mulberry32(12345);
+    for (let y = -H + g / 2; y < H; y += g) for (let x = -1 + g / 2; x < 1; x += g) {
+      const px = x + 0.4 * g * (jr() - 0.5), py = y + 0.4 * g * (jr() - 0.5);
+      if (per || sim.inside(px, py)) { probes.push([px, py]); db.push(sim.distB(px, py)); }
+    }
+    const nArea = probes.length;
+    if (!per) for (const p of boundaryProbes(600)) probes.push(p);
+    const pd = new Float64Array(probes.length);
+    for (let k = 0; k < probes.length; k++) pd[k] = nearestK(probes[k][0], probes[k][1], 1).b[0];
+    const order = Array.from({ length: probes.length }, (_, k) => k).sort((u, v) => pd[v] - pd[u]).slice(0, 64);
+    let cov2 = pd[order[0]];
+    const triples = [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]];
+    if (N >= 4) for (const k of order) {
+      let px = probes[k][0], py = probes[k][1], cur = pd[k];
+      for (let it = 0; it < 4; it++) {
+        const nk = nearestK(px, py, 4);
+        let best = cur, bx = px, by = py;
+        for (const tr of triples) {
+          const [ax, ay] = [nk.vx[tr[0]], nk.vy[tr[0]]], [bx1, by1] = [nk.vx[tr[1]], nk.vy[tr[1]]], [cx1, cy1] = [nk.vx[tr[2]], nk.vy[tr[2]]];
+          const D = 2 * (ax * (by1 - cy1) + bx1 * (cy1 - ay) + cx1 * (ay - by1));
+          if (Math.abs(D) < 1e-14) continue;
+          const A2 = ax * ax + ay * ay, B2 = bx1 * bx1 + by1 * by1, C2 = cx1 * cx1 + cy1 * cy1;
+          let ux = px + (A2 * (by1 - cy1) + B2 * (cy1 - ay) + C2 * (ay - by1)) / D;
+          let uy = py + (A2 * (cx1 - bx1) + B2 * (ax - cx1) + C2 * (bx1 - ax)) / D;
+          if (per) { ux = wrap1(ux); uy = wrap1(uy); } else if (!sim.inside(ux, uy)) continue;
+          const d0 = nearestK(ux, uy, 1).b[0];
+          if (d0 > best) { best = d0; bx = ux; by = uy; }
+        }
+        if (best > cur) { cur = best; px = bx; py = by; } else break;
+      }
+      if (cur > cov2) cov2 = cur;
+    }
+    const cover = Math.sqrt(cov2);
+    let coreRatio = NaN;
+    if (!per && nArea > 10) {
+      const sorted = Float64Array.from(db.slice(0, nArea)).sort(), t50 = sorted[Math.floor(nArea / 2)];
+      let core = 0; for (let i = 0; i < N; i++) if (sim.distB(X[2 * i], X[2 * i + 1]) > t50) core++;
+      coreRatio = 2 * core / N;
+    }
+    return { sep, sepScaled: sep / a, meshRatio: sep > 0 ? 2 * cover / sep : Infinity, crowded, cover, wall, coreRatio, centroid: 0 };
+  };
+  return sim;
+}
+
+if (typeof module !== 'undefined') module.exports = { makeSim, makeFlatSim, SPACING_CONST };
+
+
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const sphereSim = makeSim(), flatSim = makeFlatSim();
+  let sim = sphereSim;
+  const state = {
+    N: 300, type: 'coulomb', epsLog: -1.5, ws: 0, start: 'uniform', spread: 10, seed: 1,
+    clusterSize: 10, jitter: 0, stepPct: 2, tauLog: -0.52,
+    surface: 'sphere', sExp: 5, rangeMult: 6.2, powerStepPct: 10, shape: 'disc', aspect: 2, inner: 0.4,
+    startBy: { sphere: 'uniform', flat: 'uniform' }, jitterFlat: 1, clusterFlat: 20,
+    running: true, userPaused: false, speed: 20, spin: false, settled: false,
+  };
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) { state.running = false; state.userPaused = true; }
+
+  // ---------- view ----------
+  let R = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const mul = (A, B) => {
+    const C = new Array(9);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
+      C[3 * i + j] = A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j];
+    return C;
+  };
+  const rotX = (a) => [1, 0, 0, 0, Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a)];
+  const rotY = (a) => [Math.cos(a), 0, Math.sin(a), 0, 1, 0, -Math.sin(a), 0, Math.cos(a)];
+  R = mul(rotX(-0.45), mul(rotY(0.6), R));
+
+  const canvas = $('sphere'), ctx = canvas.getContext('2d');
+  let dpr = 1, W = 0;
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const rect = canvas.getBoundingClientRect();
+    W = Math.max(50, Math.floor(rect.width));
+    canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(W * dpr);
+    for (const id of ['chartSep', 'chartMesh']) {
+      const c = $(id), r = c.getBoundingClientRect();
+      c.width = Math.floor(r.width * dpr); c.height = Math.floor(r.height * dpr);
+    }
+    drawCharts();
+  }
+  window.addEventListener('resize', resize);
+
+  let dragging = false, lx = 0, ly = 0;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (state.surface === 'flat') { addAgentAtPointer(e); return; }
+    dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging || state.surface === 'flat') return;
+    const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
+    const k = 3.2 / W;
+    R = mul(rotX(dy * k), mul(rotY(dx * k), R));
+    if (!state.running) draw();
+  });
+  const endDrag = () => { dragging = false; };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('keydown', (e) => {
+    if (state.surface === 'flat') return;
+    const s = 0.12; let used = true;
+    if (e.key === 'ArrowLeft') R = mul(rotY(-s), R);
+    else if (e.key === 'ArrowRight') R = mul(rotY(s), R);
+    else if (e.key === 'ArrowUp') R = mul(rotX(-s), R);
+    else if (e.key === 'ArrowDown') R = mul(rotX(s), R);
+    else used = false;
+    if (used) { e.preventDefault(); if (!state.running) draw(); }
+  });
+
+  // ---------- colours ----------
+  let C = {};
+  const parseColor = (str) => {
+    str = str.trim();
+    if (str.startsWith('#')) {
+      const h = str.slice(1);
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), 1];
+    }
+    const m = str.match(/rgba?\(([^)]+)\)/);
+    if (m) { const p = m[1].split(',').map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
+    return [128, 128, 128, 1];
+  };
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement);
+    for (const k of ['ink', 'ink-2', 'line', 'calm', 'signal', 'sphere-a', 'sphere-b', 'grid', 'glass', 'ref', 'accent', 'surface'])
+      C[k] = parseColor(cs.getPropertyValue('--' + k));
+  }
+  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a === undefined ? c[3] : a})`;
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readColors(); draw(); drawCharts(); });
+
+  // ---------- drawing ----------
+  function draw() { if (state.surface === 'flat') drawFlat(); else drawSphere(); }
+  // world coordinates of the flat region -> canvas pixels
+  function flatFrame() { const S = canvas.width; return { S, cx: S / 2, cy: S / 2, sc: S * 0.46 }; }
+  function regionPath(g, f) {
+    const { cx, cy, sc } = f, X = (x) => cx + sc * x, Y = (y) => cy - sc * y;
+    g.beginPath();
+    switch (flatSim.shape) {
+      case 'disc': g.arc(cx, cy, sc, 0, 2 * Math.PI); break;
+      case 'annulus': g.arc(cx, cy, sc, 0, 2 * Math.PI); g.moveTo(cx + sc * flatSim.inner, cy); g.arc(cx, cy, sc * flatSim.inner, 0, 2 * Math.PI, true); break;
+      case 'rect': { const h = flatSim.halfHeight(); g.rect(X(-1), Y(h), 2 * sc, 2 * h * sc); break; }
+      case 'L': g.moveTo(X(-1), Y(-1)); g.lineTo(X(1), Y(-1)); g.lineTo(X(1), Y(0)); g.lineTo(X(0), Y(0)); g.lineTo(X(0), Y(1)); g.lineTo(X(-1), Y(1)); g.closePath(); break;
+      default: g.rect(X(-1), Y(1), 2 * sc, 2 * sc);
+    }
+  }
+  function drawFlat() {
+    const f = flatFrame(), { S, cx, cy, sc } = f;
+    ctx.clearRect(0, 0, S, S);
+    const N = flatSim.N, X = flatSim.X, nn2 = flatSim.nn2, a = flatSim.spacing();
+    const gr = ctx.createLinearGradient(0, cy - sc, 0, cy + sc);
+    gr.addColorStop(0, rgba(C['sphere-a'], 1)); gr.addColorStop(1, rgba(C['sphere-b'], 1));
+    regionPath(ctx, f); ctx.fillStyle = gr; ctx.fill('evenodd');
+    ctx.lineWidth = 1.5 * dpr; ctx.strokeStyle = rgba(C.grid, 0.75);
+    if (flatSim.periodic()) ctx.setLineDash([6 * dpr, 5 * dpr]);
+    ctx.stroke(); ctx.setLineDash([]);
+    const pr = Math.max(1.4 * dpr, Math.min(9 * dpr, 0.3 * a * sc));
+    for (let i = 0; i < N; i++) {
+      const r = Math.sqrt(nn2[i]) / a;
+      let s = (r - 0.15) / (0.75 - 0.15); s = Math.max(0, Math.min(1, s)); s = s * s * (3 - 2 * s);
+      ctx.fillStyle = `rgb(${(C.signal[0] + (C.calm[0] - C.signal[0]) * s) | 0},${(C.signal[1] + (C.calm[1] - C.signal[1]) * s) | 0},${(C.signal[2] + (C.calm[2] - C.signal[2]) * s) | 0})`;
+      ctx.beginPath(); ctx.arc(cx + sc * X[2 * i], cy - sc * X[2 * i + 1], pr, 0, 2 * Math.PI); ctx.fill();
+    }
+  }
+  function addAgentAtPointer(e) {
+    if (flatSim.N >= 2000) { setStatus('The simulator holds at most 2000 agents.'); return; }
+    const rect = canvas.getBoundingClientRect(), f = flatFrame();
+    const px = (e.clientX - rect.left) * dpr, py = (e.clientY - rect.top) * dpr;
+    flatSim.addAt((px - f.cx) / f.sc, (f.cy - py) / f.sc);
+    populationChanged('Added an agent where you clicked.');
+  }
+  function drawSphere() {
+    const S = canvas.width, cx = S / 2, cy = S / 2, rad = S * 0.46;
+    ctx.clearRect(0, 0, S, S);
+    const N = sim.N, X = sim.X, nn2 = sim.nn2;
+    const a = SPACING_CONST / Math.sqrt(N);
+    const pr = Math.max(1.4 * dpr, Math.min(9 * dpr, 0.3 * a * rad));
+    // project
+    const px = new Float32Array(N), py = new Float32Array(N), pz = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const x = X[3 * i], y = X[3 * i + 1], z = X[3 * i + 2];
+      px[i] = R[0] * x + R[1] * y + R[2] * z;
+      py[i] = R[3] * x + R[4] * y + R[5] * z;
+      pz[i] = R[6] * x + R[7] * y + R[8] * z;
+    }
+    const colorOf = (i) => {
+      const r = Math.sqrt(nn2[i]) / a;
+      let s = (r - 0.15) / (0.75 - 0.15); s = Math.max(0, Math.min(1, s)); s = s * s * (3 - 2 * s);
+      return [C.signal[0] + (C.calm[0] - C.signal[0]) * s, C.signal[1] + (C.calm[1] - C.signal[1]) * s, C.signal[2] + (C.calm[2] - C.signal[2]) * s];
+    };
+    // graticule
+    const drawGrid = (front) => {
+      ctx.lineWidth = 1 * dpr;
+      ctx.strokeStyle = rgba(C.grid, front ? 0.28 : 0.12);
+      const seg = 72;
+      const line = (fn) => {
+        ctx.beginPath(); let pen = false;
+        for (let k = 0; k <= seg; k++) {
+          const [x, y, z] = fn(k / seg);
+          const qx = R[0] * x + R[1] * y + R[2] * z, qy = R[3] * x + R[4] * y + R[5] * z, qz = R[6] * x + R[7] * y + R[8] * z;
+          const vis = front ? qz >= 0 : qz < 0;
+          if (vis) { const sx = cx + rad * qx, sy = cy - rad * qy; if (!pen) { ctx.moveTo(sx, sy); pen = true; } else ctx.lineTo(sx, sy); }
+          else pen = false;
+        }
+        ctx.stroke();
+      };
+      for (let m = 0; m < 6; m++) { const ph = m * Math.PI / 6; line((u) => { const t = u * 2 * Math.PI; return [Math.cos(ph) * Math.sin(t), Math.cos(t), Math.sin(ph) * Math.sin(t)]; }); }
+      for (const lat of [-60, -30, 0, 30, 60]) { const la = lat * Math.PI / 180; line((u) => { const t = u * 2 * Math.PI; return [Math.cos(la) * Math.cos(t), Math.sin(la), Math.cos(la) * Math.sin(t)]; }); }
+    };
+    // sphere body
+    const g = ctx.createRadialGradient(cx - rad * 0.35, cy - rad * 0.4, rad * 0.1, cx, cy, rad);
+    g.addColorStop(0, rgba(C['sphere-a'], 1)); g.addColorStop(1, rgba(C['sphere-b'], 1));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 2 * Math.PI); ctx.fill();
+    drawGrid(false);
+    // back agents
+    for (let i = 0; i < N; i++) {
+      if (pz[i] >= 0) continue;
+      const c = colorOf(i);
+      ctx.fillStyle = `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},0.28)`;
+      ctx.beginPath(); ctx.arc(cx + rad * px[i], cy - rad * py[i], pr * 0.8, 0, 2 * Math.PI); ctx.fill();
+    }
+    // glass
+    ctx.fillStyle = rgba(C.glass); ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 2 * Math.PI); ctx.fill();
+    drawGrid(true);
+    ctx.strokeStyle = rgba(C.grid, 0.55); ctx.lineWidth = 1.2 * dpr; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 2 * Math.PI); ctx.stroke();
+    // front agents sorted by depth
+    const idx = [];
+    for (let i = 0; i < N; i++) if (pz[i] >= 0) idx.push(i);
+    idx.sort((u, v) => pz[u] - pz[v]);
+    for (const i of idx) {
+      const c = colorOf(i), s = 0.75 + 0.25 * pz[i];
+      ctx.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+      ctx.beginPath(); ctx.arc(cx + rad * px[i], cy - rad * py[i], pr * s, 0, 2 * Math.PI); ctx.fill();
+    }
+  }
+
+  // ---------- charts ----------
+  let hist = [];
+  function drawChart(id, key, opts) {
+    const c = $(id), g = c.getContext('2d'), w = c.width, h = c.height;
+    g.clearRect(0, 0, w, h);
+    const padL = 34 * dpr, padR = 8 * dpr, padT = 8 * dpr, padB = 18 * dpr;
+    const iw = w - padL - padR, ih = h - padT - padB;
+    const tmax = hist.length ? Math.max(hist[hist.length - 1].t, 1e-9) : 1;
+    const xmap = (tt) => padL + iw * (Math.log1p(tt) / Math.log1p(tmax));
+    const ymap = (v) => {
+      let u = opts.log ? (Math.log10(Math.max(opts.min, Math.min(opts.max, v))) - Math.log10(opts.min)) / (Math.log10(opts.max) - Math.log10(opts.min))
+                       : (Math.max(opts.min, Math.min(opts.max, v)) - opts.min) / (opts.max - opts.min);
+      return padT + ih * (1 - u);
+    };
+    g.font = `${11 * dpr}px Archivo, Arial, sans-serif`;
+    g.fillStyle = rgba(C['ink-2']); g.strokeStyle = rgba(C.line); g.lineWidth = 1 * dpr;
+    g.textAlign = 'right'; g.textBaseline = 'middle';
+    for (const tv of opts.ticks) {
+      const y = ymap(tv);
+      g.beginPath(); g.moveTo(padL, y); g.lineTo(w - padR, y); g.stroke();
+      g.fillText(String(tv), padL - 5 * dpr, y);
+    }
+    g.textBaseline = 'top'; g.textAlign = 'center';
+    let lastX = -1e9;
+    for (const tv of [0, 1, 10, 100, 1000, 10000, 100000]) {
+      if (tv > tmax) break;
+      const x = xmap(tv);
+      if (x - lastX < 34 * dpr) continue;
+      g.fillText(tv === 0 ? 't = 0' : String(tv), Math.max(padL + 12 * dpr, x), h - padB + 4 * dpr);
+      lastX = x;
+    }
+    g.setLineDash([4 * dpr, 4 * dpr]); g.strokeStyle = rgba(C.ref);
+    for (const rv of opts.refs) {
+      const y = ymap(rv);
+      g.beginPath(); g.moveTo(padL, y); g.lineTo(w - padR, y); g.stroke();
+    }
+    g.setLineDash([]);
+    if (hist.length < 2) return;
+    g.strokeStyle = rgba(C.accent); g.lineWidth = 2 * dpr; g.beginPath();
+    hist.forEach((p, k) => {
+      const x = xmap(p.t), y = ymap(p[key]);
+      if (k === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    });
+    g.stroke();
+  }
+  function drawCharts() {
+    if (!C.ink) return;
+    if (state.surface === 'flat') drawChart('chartSep', 'sep', { min: 0, max: 1.2, ticks: [0, 0.5, 1], refs: [1] });
+    else drawChart('chartSep', 'sep', { min: 0, max: 4, ticks: [0, 1, 2, 3, 4], refs: [3.10, 3.81] });
+    drawChart('chartMesh', 'mesh', { log: true, min: 1, max: 100, ticks: [1, 10, 100], refs: [1.15] });
+  }
+
+  // ---------- readouts ----------
+  const fmt = (v, d) => (isFinite(v) ? v.toFixed(d) : '∞');
+  function fmtTime(t) { return t < 10 ? t.toFixed(2) : t < 1000 ? t.toFixed(1) : t.toExponential(2); }
+  function fmtSmall(v) { return v === 0 ? '0' : v < 1e-3 ? v.toExponential(1) : v.toFixed(4); }
+  let lastMetricsAt = 0, metricsInterval = 400;
+  function updateMetrics(force) {
+    const now = performance.now();
+    if (!force && now - lastMetricsAt < metricsInterval) return;
+    const t0 = performance.now();
+    const m = sim.metrics();
+    const cost = performance.now() - t0;
+    metricsInterval = Math.max(400, 12 * cost);
+    lastMetricsAt = performance.now();
+    if (state.surface === 'flat') {
+      $('rSep').textContent = fmt(m.sepScaled, 3);
+      $('rSepDeg').textContent = m.sep < 1e-3 ? m.sep.toExponential(1) : m.sep.toFixed(4);
+      $('rWall').textContent = flatSim.periodic() ? 'No walls' : `${m.wall} of ${sim.N}`;
+      $('rCore').textContent = isNaN(m.coreRatio) ? 'No walls' : fmt(m.coreRatio, 2);
+    } else {
+      $('rSep').textContent = fmt(m.sepScaled, 2);
+      $('rSepDeg').textContent = (m.sep * 180 / Math.PI < 0.01 ? (m.sep * 180 / Math.PI).toExponential(1) : (m.sep * 180 / Math.PI).toFixed(2)) + '°';
+    }
+    $('rMesh').textContent = isFinite(m.meshRatio) && m.meshRatio < 1e4 ? fmt(m.meshRatio, 2) : '> 10⁴';
+    $('rCrowd').textContent = `${m.crowded} of ${sim.N}`;
+    $('rMean').textContent = fmtSmall(m.centroid);
+    $('rTime').textContent = fmtTime(sim.t);
+    $('rSpeed').textContent = sim.steps ? sim.vmax.toExponential(1) : '–';
+    updateTauHint();
+    const last = hist[hist.length - 1];
+    if (!last || sim.t > last.t || hist.length === 0) {
+      hist.push({ t: sim.t, sep: m.sepScaled, mesh: isFinite(m.meshRatio) ? m.meshRatio : 1e6 });
+      if (hist.length > 900) hist = hist.filter((_, k) => k % 2 === 0 || k === hist.length - 1);
+    }
+    drawCharts();
+  }
+
+  // ---------- controls ----------
+  const formulas = {
+    linear: 'Push on agent i from agent j: w<sub>ij</sub> (x<sub>i</sub> − x<sub>j</sub>), with constant weights w<sub>ij</sub>.',
+    coulomb: 'Push on agent i from agent j: (x<sub>i</sub> − x<sub>j</sub>) / |x<sub>i</sub> − x<sub>j</sub>|³.',
+    weighted: 'Push on agent i from agent j: (x<sub>i</sub> − x<sub>j</sub>) / (ε + |x<sub>i</sub> − x<sub>j</sub>|²).',
+    nearest: 'Each agent finds its closest neighbour j and moves directly away from it, along the sphere, at constant speed. All other agents are ignored.',
+    softmin: 'Agent i moves with velocity c Σ<sub>j</sub> w<sub>ij</sub> u<sub>ij</sub>, where u<sub>ij</sub> is the unit direction away from j along the sphere and w<sub>ij</sub> = exp(−d<sub>ij</sub>/T) / Σ<sub>k</sub> exp(−d<sub>ik</sub>/T) is a softmin of the distances.',
+    power: 'Agent i moves with velocity c Σ<sub>j</sub> w<sub>ij</sub> u<sub>ij</sub>, where u<sub>ij</sub> is the direction away from j along the sphere and w<sub>ij</sub> = d<sub>ij</sub><sup>−(s+1)</sup> / Σ<sub>k</sub> d<sub>ik</sub><sup>−(s+1)</sup>. This lowers the energy Σ d<sub>ij</sub><sup>−s</sup> (logarithmic energy at s = 0).',
+    flat: 'Agent i moves with velocity c Σ<sub>j</sub> w<sub>ij</sub> u<sub>ij</sub>, where u<sub>ij</sub> is the unit direction away from j and w<sub>ij</sub> = d<sub>ij</sub><sup>−(s+1)</sup> / Σ<sub>k</sub> d<sub>ik</sub><sup>−(s+1)</sup>. This lowers the energy Σ d<sub>ij</sub><sup>−s</sup> (logarithmic energy at s = 0). Agents that reach a wall slide along it.',
+  };
+  function setStatus(msg) { $('status').textContent = msg; }
+  function updateTauHint() {
+    if (state.type !== 'softmin') return;
+    let txt = 'T is τ times the even spacing. Small τ: only the closest neighbour counts. Large τ: every agent counts about equally.';
+    if (sim.type === 'softmin' && sim.neff > 0) txt += ` Right now about ${sim.neff.toFixed(1)} neighbours carry each agent’s weight.`;
+    $('tauHint').textContent = txt;
+  }
+  const powerActive = () => state.surface === 'flat' || state.type === 'power';
+  function syncInteraction() {
+    const flat = state.surface === 'flat', pw = powerActive(), range = state.rangeMult > 6.15 ? Infinity : state.rangeMult;
+    const ss = sphereSim;
+    ss.type = state.type; ss.eps = Math.pow(10, state.epsLog); ss.wspread = state.ws; ss.tau = Math.pow(10, state.tauLog);
+    ss.stepFrac = (state.type === 'power' ? state.powerStepPct : state.stepPct) / 100;
+    for (const s of [sphereSim, flatSim]) { s.sExp = state.sExp; s.range = range; }
+    flatSim.stepFrac = state.powerStepPct / 100;
+    document.querySelectorAll('#typeSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.type === state.type)));
+    $('typeSeg').hidden = flat;
+    $('formula').innerHTML = flat ? formulas.flat : formulas[state.type];
+    $('epsRow').hidden = flat || state.type !== 'weighted';
+    $('stepRow').hidden = !(pw || ['nearest', 'softmin'].includes(state.type));
+    $('wsRow').hidden = flat || ['nearest', 'softmin', 'power'].includes(state.type);
+    $('tauRow').hidden = flat || state.type !== 'softmin';
+    $('expRow').hidden = !pw; $('rangeRow').hidden = !pw;
+    $('sExpOut').textContent = String(state.sExp);
+    const sv = state.sExp;
+    $('sExpHint').textContent = sv > 2
+      ? `Above 2, the dimension of the surface: each agent mostly feels its near neighbours, so the agents spread evenly${flat ? ', with one row of agents along each wall' : ''}.`
+      : sv === 0
+        ? (flat ? 'Logarithmic energy, the longest range: in a region with walls nearly every agent ends up on the wall.' : 'Logarithmic energy, the longest range. On the sphere the agents still spread out.')
+        : (flat ? 'Below 2: distant agents matter, and agents crowd towards the walls, leaving the middle sparse.' : 'Below 2: distant agents matter. On the sphere, which has no walls, the agents still spread out.');
+    $('rangeOut').textContent = isFinite(range) ? `${range.toFixed(1)} × spacing` : 'Unlimited';
+    $('rangeHint').textContent = isFinite(range)
+      ? 'Agents only sense others within this distance, with a smooth cut-off. Below about 1 × the even spacing, agents can stop with nobody in range and leave gaps.'
+      : 'Every agent senses every other agent.';
+    $('stepLen').value = pw ? state.powerStepPct : state.stepPct;
+    $('tauOut').textContent = ss.tau < 0.1 ? ss.tau.toFixed(3) : ss.tau.toFixed(2);
+    $('stepHint').textContent = (!pw && state.type === 'nearest')
+      ? 'How far each agent moves per update, as a percentage of the even spacing. Agents never stop, so they keep jittering by about this much.'
+      : 'How far an agent moving at full speed c travels per update, as a percentage of the even spacing. Opposing directions cancel, so agents slow down and can come to rest.';
+    updateTauHint();
+    $('stepOut').textContent = (pw ? state.powerStepPct : state.stepPct) + '%';
+    const eps = ss.eps;
+    $('epsOut').textContent = eps < 0.01 ? eps.toExponential(1) : eps.toPrecision(2);
+    const a = SPACING_CONST / Math.sqrt(state.N);
+    $('epsHint').textContent = `√ε is ${(Math.sqrt(eps) / a).toFixed(2)} × the even spacing. Below about 1 it behaves like Coulomb.`;
+    $('wsOut').textContent = state.ws.toFixed(2);
+    resumeIfSettled();
+  }
+  function resumeIfSettled() {
+    if (state.settled) { state.settled = false; if (!state.userPaused) setRunning(true); }
+  }
+  const startOptions = {
+    sphere: [['uniform', 'Uniform random'], ['fibonacci', 'Fibonacci lattice (nearly even)'], ['hemisphere', 'Random on one hemisphere'], ['cap', 'Random in a small cap'], ['two', 'Two clusters (70% and 30%)'], ['four', 'Four clusters'], ['circle', 'On one great circle']],
+    flat: [['uniform', 'Uniform random'], ['lattice', 'Hexagonal lattice (nearly even)'], ['half', '70% in the left half'], ['blob', 'One cluster'], ['two', 'Two clusters (70% and 30%)'], ['line', 'On one horizontal line']],
+  };
+  function fillStartOptions() {
+    const sel = $('start'); sel.innerHTML = '';
+    for (const [v, t] of startOptions[state.surface]) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
+    state.start = state.startBy[state.surface]; sel.value = state.start;
+  }
+  function syncStartUI() {
+    const s = state.start, flat = state.surface === 'flat', unit = flat ? '%' : '°';
+    $('spreadRow').hidden = !(flat ? ['blob', 'two', 'line'] : ['cap', 'two', 'four', 'circle']).includes(s);
+    const sp = $('spread');
+    if (s === 'circle' || s === 'line') {
+      $('spreadLabel').textContent = flat ? 'Off-line jitter (% of half-width)' : 'Off-circle jitter';
+      sp.min = 0; sp.max = 10; sp.step = 0.1; sp.value = flat ? state.jitterFlat : state.jitter;
+    } else {
+      $('spreadLabel').textContent = s === 'cap' ? 'Cap radius' : flat ? 'Cluster radius (% of half-width)' : 'Cluster radius';
+      sp.min = 1; sp.max = 60; sp.step = 1; sp.value = flat ? state.clusterFlat : state.clusterSize;
+    }
+    state.spread = +sp.value;
+    $('spreadOut').textContent = state.spread + unit;
+  }
+  function syncRegion() {
+    flatSim.shape = state.shape; flatSim.aspect = state.aspect; flatSim.inner = state.inner;
+    const flat = state.surface === 'flat';
+    $('shapeRow').hidden = !flat;
+    $('regionParamRow').hidden = !flat || !['rect', 'annulus'].includes(state.shape);
+    $('coreBox').hidden = !flat || state.shape === 'periodic';
+    const rp = $('regionParam');
+    if (state.shape === 'rect') { $('regionParamLabel').textContent = 'Width ÷ height'; rp.min = 1; rp.max = 4; rp.step = 0.1; rp.value = state.aspect; $('regionParamOut').textContent = state.aspect.toFixed(1); }
+    if (state.shape === 'annulus') { $('regionParamLabel').textContent = 'Inner radius ÷ outer radius'; rp.min = 0.1; rp.max = 0.85; rp.step = 0.05; rp.value = state.inner; $('regionParamOut').textContent = state.inner.toFixed(2); }
+    $('shapeHint').textContent = {
+      disc: 'A disc with a hard wall.',
+      square: 'A square with hard walls and corners.',
+      rect: 'A rectangle with hard walls.',
+      annulus: 'A ring between two circular walls.',
+      L: 'A non-convex region with an inner corner.',
+      periodic: 'No walls: the square wraps around in both directions.',
+    }[state.shape];
+  }
+  function setSurface(mode) {
+    state.startBy[state.surface] = state.start;
+    state.surface = mode; sim = mode === 'flat' ? flatSim : sphereSim;
+    const flat = mode === 'flat';
+    document.querySelectorAll('#surfaceSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.surface === mode)));
+    $('title').textContent = flat ? 'Repulsion in a flat region' : 'Repulsion on the sphere';
+    $('intro').textContent = flat
+      ? 'Agents live in a flat region, push each other apart and slide along its walls. Choose the region, the exponent of the push and where the agents start, then watch whether they end up evenly spread or crowded.'
+      : 'Agents live on the unit sphere and push each other apart. Pick how many there are, how they repel, and where they start, then watch whether they end up evenly spread or crowded together.';
+    canvas.classList.toggle('flat', flat);
+    canvas.setAttribute('aria-label', flat ? 'Agents in a flat region. Click or tap to add an agent.' : 'Agents on the sphere. Drag or use the arrow keys to rotate the view.');
+    $('stageHint').textContent = flat ? 'Click or tap to add an agent' : 'Drag to rotate';
+    $('spinWrap').hidden = flat;
+    $('sepCap').textContent = flat ? 'Closest pair ÷ even spacing' : 'Closest pair × √N';
+    $('sepKey').textContent = flat ? 'Dashed line: a perfect hexagonal pattern filling the region (1). Time axis is logarithmic.' : 'Dashed lines: Fibonacci lattice (3.10) and best possible (about 3.81). Time axis is logarithmic.';
+    $('rSepLab').textContent = flat ? 'Closest pair ÷ even spacing' : 'Closest pair × √N (radians)';
+    $('rSepNote').textContent = flat ? 'Even spacing is that of a hexagonal pattern filling the area; 1 would be perfect' : 'Fibonacci lattice 3.10, best possible about 3.81';
+    $('rSepDegLab').textContent = flat ? 'Closest pair (region half-width = 1)' : 'Closest pair';
+    $('meanBox').hidden = flat; $('wallBox').hidden = !flat; $('coreBox').hidden = !flat;
+    fillStartOptions(); syncRegion(); syncStartUI(); syncInteraction(); restart();
+  }
+  function populationChanged(msg) {
+    state.N = sim.N; nRange.value = sim.N; nNum.value = sim.N;
+    state.settled = false; sim.step(); updateMetrics(true); draw();
+    if (!state.userPaused) setRunning(true);
+    setStatus(`${msg} N is now ${sim.N}.`);
+  }
+  function restart() {
+    syncRegion();
+    sim.init(state.N, state.start, state.spread, state.seed);
+    sim.step(); // fills nearest-neighbour data; tiny first move
+    hist = [];
+    state.settled = false;
+    if (!state.userPaused) setRunning(true);
+    $('nHint').textContent = state.N > 900 ? 'Large N runs slowly in the browser: each step costs N² pair evaluations.' : '';
+    updateMetrics(true);
+    draw();
+    setStatus(state.running ? '' : 'Paused. Press Run to start.');
+  }
+  function setRunning(on) {
+    state.running = on;
+    $('runBtn').textContent = on ? 'Pause' : 'Run';
+    if (on) setStatus('');
+  }
+
+  const nRange = $('nRange'), nNum = $('nNum');
+  let nTimer = null;
+  const setN = (v, fromNum) => {
+    v = Math.max(3, Math.min(2000, Math.round(+v || 3)));
+    state.N = v; nRange.value = v; if (!fromNum) nNum.value = v;
+    clearTimeout(nTimer); nTimer = setTimeout(() => { syncInteraction(); restart(); }, 220);
+  };
+  nRange.addEventListener('input', () => setN(nRange.value));
+  nNum.addEventListener('change', () => setN(nNum.value, true));
+  document.querySelectorAll('#typeSeg button').forEach((b) => b.addEventListener('click', () => { state.type = b.dataset.type; syncInteraction(); }));
+  document.querySelectorAll('#surfaceSeg button').forEach((b) => b.addEventListener('click', () => { if (b.dataset.surface !== state.surface) setSurface(b.dataset.surface); }));
+  $('shape').addEventListener('change', (e) => { state.shape = e.target.value; syncRegion(); restart(); });
+  let rpTimer = null;
+  $('regionParam').addEventListener('input', (e) => {
+    const v = +e.target.value;
+    if (state.shape === 'rect') state.aspect = v; else state.inner = v;
+    syncRegion(); clearTimeout(rpTimer); rpTimer = setTimeout(restart, 200);
+  });
+  $('sExp').addEventListener('input', (e) => { state.sExp = +e.target.value; syncInteraction(); });
+  $('rangeMult').addEventListener('input', (e) => { state.rangeMult = +e.target.value; syncInteraction(); });
+  $('addBtn').addEventListener('click', () => {
+    const k = Math.min(2000 - sim.N, Math.max(1, Math.round(0.1 * sim.N)));
+    if (k <= 0) { setStatus('The simulator holds at most 2000 agents.'); return; }
+    sim.addCluster(k, mulberry32((sim.steps + 7) * 7919 + state.seed));
+    populationChanged(`Added ${k} agents packed around one spot.`);
+  });
+  $('removeBtn').addEventListener('click', () => {
+    const k = Math.min(sim.N - 3, Math.max(1, Math.round(0.1 * sim.N)));
+    if (k <= 0) { setStatus('At least 3 agents are needed.'); return; }
+    sim.removeRandom(k, mulberry32((sim.steps + 11) * 104729 + state.seed));
+    populationChanged(`Removed ${k} agents chosen at random.`);
+  });
+  $('eps').addEventListener('input', (e) => { state.epsLog = +e.target.value; syncInteraction(); });
+  $('ws').addEventListener('input', (e) => { state.ws = +e.target.value; syncInteraction(); });
+  $('stepLen').addEventListener('input', (e) => { if (powerActive()) state.powerStepPct = +e.target.value; else state.stepPct = +e.target.value; syncInteraction(); });
+  $('tau').addEventListener('input', (e) => { state.tauLog = +e.target.value; syncInteraction(); });
+  $('start').addEventListener('change', (e) => { state.start = e.target.value; state.startBy[state.surface] = state.start; syncStartUI(); restart(); });
+  let spTimer = null;
+  $('spread').addEventListener('input', (e) => {
+    state.spread = +e.target.value;
+    const flat = state.surface === 'flat';
+    if (state.start === 'circle') state.jitter = state.spread;
+    else if (state.start === 'line') state.jitterFlat = state.spread;
+    else if (flat) state.clusterFlat = state.spread; else state.clusterSize = state.spread;
+    $('spreadOut').textContent = state.spread + (flat ? '%' : '°'); clearTimeout(spTimer); spTimer = setTimeout(restart, 200); });
+  $('seed').addEventListener('change', (e) => { state.seed = Math.max(1, Math.round(+e.target.value || 1)); e.target.value = state.seed; restart(); });
+  $('runBtn').addEventListener('click', () => {
+    state.settled = false;
+    setRunning(!state.running);
+    state.userPaused = !state.running;
+    if (!state.running) setStatus('Paused.');
+  });
+  $('restartBtn').addEventListener('click', restart);
+  $('newBtn').addEventListener('click', () => { state.seed = (state.seed % 999999) + 1; $('seed').value = state.seed; restart(); });
+  $('nudgeBtn').addEventListener('click', () => {
+    sim.nudge(0.15); state.settled = false; sim.step(); updateMetrics(true); draw();
+    if (!state.running) { state.userPaused = false; setRunning(true); }
+    setStatus('Nudged every agent by about 15% of the even spacing.');
+  });
+  $('speed').addEventListener('input', (e) => { state.speed = +e.target.value; $('speedOut').textContent = state.speed; });
+  $('spin').addEventListener('change', (e) => { state.spin = e.target.checked; });
+
+  // ---------- main loop ----------
+  let lastFrame = performance.now();
+  function frame(now) {
+    const dtWall = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+    if (state.running) {
+      const t0 = performance.now();
+      let k = 0;
+      while (k < state.speed && performance.now() - t0 < 14) { sim.step(); k++; }
+      const a = sim.spacing();
+      const still = sim.type === 'power' ? sim.vmax < 1e-5 : sim.vmax / a < 1e-7;
+      if (still && sim.steps > 50) {
+        state.settled = true; setRunning(false);
+        updateMetrics(true);
+        setStatus('Settled: the agents have stopped moving. Nudge them to test whether this arrangement is stable.');
+      }
+      updateMetrics(false);
+    }
+    if (state.spin && !dragging && state.surface === 'sphere') R = mul(rotY(0.25 * dtWall), R);
+    if (state.running || (state.surface === 'sphere' && (state.spin || dragging))) draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- start ----------
+  readColors();
+  fillStartOptions();
+  syncRegion();
+  syncStartUI();
+  syncInteraction();
+  setRunning(state.running);
+  resize();
+  restart();
+  if (reducedMotion) setStatus('Paused because your system asks for reduced motion. Press Run to start.');
+  requestAnimationFrame(frame);
+  document.fonts && document.fonts.ready.then(() => drawCharts());
+})();
+</script>
+</body>
+</html>
