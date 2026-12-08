@@ -41,6 +41,8 @@ curl -s "https://api.archives-ouvertes.fr/search/?q=authIdHal_s:vs-varma&rows=10
 
 ## Adding a PhD defense photo
 
+Team activity photos work the same way, in `assets/img/team/` and the "Team activities" section (portrait photos get `class="tall"` on their `<figure>`).
+
 Put the photo in `assets/img/defenses/` as `name-year.jpg` plus a smaller `name-year-thumb.jpg` (about 800 px wide),
 then copy one `<figure>` in the "PhD defenses" section of `team.html` and change the file names and caption.
 Clicking a photo enlarges it (`js/lightbox.js`, shared with the Gallery page).

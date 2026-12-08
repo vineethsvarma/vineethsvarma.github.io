@@ -233,3 +233,8 @@ mark { background: color-mix(in srgb, var(--accent-2) 25%, transparent); color: 
 .lb-prev { left: 16px; top: 50%; transform: translateY(-50%); }
 .lb-next { right: 16px; top: 50%; transform: translateY(-50%); }
 .gallery.defenses { columns: 2 380px; }
+/* Team activities: wide photos stacked on the left, tall ones on the right, nothing cropped */
+.gallery.tiles { columns: auto; display: grid; grid-template-columns: 1fr .62fr; gap: 1rem; align-items: start; }
+.gallery.tiles figure { margin: 0; }
+.gallery.tiles figure.tall { grid-column: 2; grid-row: 1 / span 2; }
+@media (max-width: 640px) { .gallery.tiles { grid-template-columns: 1fr; } .gallery.tiles figure.tall { grid-column: auto; grid-row: auto; } }
