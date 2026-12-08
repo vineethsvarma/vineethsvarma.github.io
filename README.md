@@ -38,3 +38,9 @@ curl -s "https://api.archives-ouvertes.fr/search/?q=authIdHal_s:vs-varma&rows=10
 - `google10eb3d4e827587c8.html`: Google Search Console verification. **Do not delete or edit it**: Google re-checks it periodically, and removing it loses the verification.
 - `.nojekyll`: tells GitHub Pages to serve the files as they are.
 - `sitemap.xml`, `robots.txt`: help search engines find the pages. Add new pages to `sitemap.xml`.
+
+## Adding a PhD defense photo
+
+Put the photo in `assets/img/defenses/` as `name-year.jpg` plus a smaller `name-year-thumb.jpg` (about 800 px wide),
+then copy one `<figure>` in the "PhD defenses" section of `team.html` and change the file names and caption.
+Clicking a photo enlarges it (`js/lightbox.js`, shared with the Gallery page).
