@@ -1,6 +1,11 @@
 <!doctype html><html><head><meta name="robots" content="noindex, nofollow"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Shared constraint simulator</title>
-<meta name="claude:search" content="Interactive simulator comparing two distributed continuous-time optimizers for a shared (additive) inequality constraint: a tangent-cone projected flow with Laplacian allocation, law (12), and the Mestres–Cortés saddle-point plus safe-gradient flow. Watch trajectories in the plane inside the shaded feasible set with its boundary g = 0, scrub or play time, and compare cost gap, constraint value, physical speed and distance to the optimum. Pick examples (linear, circle, exponential budgets, multi-agent graphs), gains, sampling, quantization and noise. Resembles a control-systems lab notebook with live phase portraits.">
+<meta name="claude:search" content="Interactive simulator comparing four distributed optimizers for a shared (additive) inequality constraint: a tangent-cone projected flow with Laplacian allocation (law 12), the Mestres–Cortés safe-gradient flow, a plain primal–dual flow and Liu et al.'s violation-free accelerated method. Each example states its cost f(x), constraint and optimum; watch trajectories in the plane inside the shaded feasible set, scrub time on a linear or log axis up to 2000, and compare cost, constraint value, speed and distance to the optimum under sampling, quantization and noise. Resembles a control-systems lab notebook with live phase portraits.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
@@ -8,9 +13,10 @@
 :root{color-scheme:light dark;
  --bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaef);--mute:light-dark(#5b6170,#9aa1b0);
  --rule:light-dark(#dfe2e8,#272c36);--panel:light-dark(#f5f6f8,#161a21);--deep:light-dark(#10131a,#070a0e);--deepink:#eef0f4;
- --tc:light-dark(#1a63b0,#4f97e8);--sp:light-dark(#c8102e,#ef5350);--bad:light-dark(#f7e3e6,#3a1d22);--feas:light-dark(#e6eef8,#162536);
+ --tc:light-dark(#1a63b0,#4f97e8);--sp:light-dark(#c8102e,#ef5350);--pd:light-dark(#c97a00,#f0a030);--liu:light-dark(#0f8a7e,#3fbfae);--bad:light-dark(#f7e3e6,#3a1d22);--feas:light-dark(#e6eef8,#162536);
  --lvl:light-dark(#8a909c,#6c7382)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+[hidden]{display:none!important}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
 .band{padding-block:clamp(20px,3vw,44px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
@@ -38,6 +44,12 @@ select,input[type=number]{grid-column:1/-1;width:100%;font-size:16px;padding:8px
 .chk input{width:20px;height:20px}
 .swatch{display:inline-block;width:26px;height:0;border-top:3px solid var(--tc);vertical-align:middle;margin-right:6px}
 .swatch.sp{border-top:3px dashed var(--sp)}
+.swatch.pd{border-top:3px dotted var(--pd)}
+.swatch.liu{border-top:0;height:3px;background:repeating-linear-gradient(90deg,var(--liu) 0 9px,transparent 9px 12px,var(--liu) 12px 14px,transparent 14px 17px)}
+.prob{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px 24px;margin:0 0 18px;padding:14px 16px;border:1px solid var(--rule);border-radius:12px}
+.prob span{display:block;font-size:13px;color:var(--mute)}
+.prob b{display:block;font-weight:600;font-size:17px;line-height:1.35;margin:2px 0 4px}
+.prob small{display:block;font-size:13px;color:var(--mute);line-height:1.4}
 .status{font-size:13px;color:var(--mute);margin:8px 0 0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;margin:0 0 12px}
 .viz{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px 26px;align-items:start}
@@ -73,7 +85,7 @@ td.bad{background:var(--bad)}
 .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
 @media(max-width:720px){.cols{grid-template-columns:minmax(0,1fr)}}
 .eq{font-size:16px;line-height:1.9;margin:8px 0 12px;padding-left:14px;border-left:3px solid #4f97e8}
-.eq.sp{border-left-color:#ef5350}
+.eq.sp{border-left-color:#ef5350}.eq.pd{border-left-color:#f0a030}.eq.liu{border-left-color:#3fbfae}
 .find{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:20px}
 .find div{border-top:2px solid var(--ink);padding-top:10px}
 .find b{display:block;font-size:30px;font-weight:600;line-height:1.1;margin-bottom:4px}
@@ -81,10 +93,11 @@ td.bad{background:var(--bad)}
 :focus-visible{outline:3px solid var(--tc);outline-offset:2px}
 @media(max-width:600px){table{font-size:13px}}
 </style>
-
+</head>
+<body>
 <header class="band"><div class="wrap">
- <h1>Sharing one constraint, two ways</h1>
- <p class="lede">Law (12), a tangent-cone projected flow whose constraint shares move by a graph Laplacian, against Mestres–Cortés SP-SGF, a safe gradient flow driven by a virtual saddle-point layer. Same problem, same graph, same network.</p>
+ <h1>Sharing one constraint, four ways</h1>
+ <p class="lede">Law (12), a tangent-cone projected flow whose constraint shares move by a graph Laplacian; Mestres–Cortés SP-SGF, a safe gradient flow driven by a virtual saddle-point layer; a plain distributed primal–dual flow; and Liu et al.'s violation-free accelerated method. Same problem, same graph, same network.</p>
  <div class="presets" id="presets" role="group" aria-label="Scenarios"></div>
 </div></header>
 
@@ -108,7 +121,7 @@ td.bad{background:var(--bad)}
     <label for="gk">Graph<select id="gk"><option value="line">Line</option><option value="ring" selected>Ring</option><option value="complete">Complete</option></select></label>
     <label for="dseed">Instance seed<input type="number" id="dseed" min="1" max="999" value="2"></label>
    </div>
-   <label for="T">Horizon <output id="To"></output><input type="range" id="T" min="2" max="80" step="1" value="8"></label>
+   <label for="T">Horizon <output id="To"></output><input type="range" id="T" min="0" max="23" step="1" value="5"></label>
   </fieldset>
   <fieldset>
    <legend><span class="swatch"></span>Law (12)</legend>
@@ -122,6 +135,17 @@ td.bad{background:var(--bad)}
    <label for="alpha">Barrier rate α <output id="alphao"></output><input type="range" id="alpha" min="-1" max="1" step="0.05" value="0"></label>
    <label for="eps">Regularisation ε <output id="epso"></output><input type="range" id="eps" min="-5" max="-1" step="0.25" value="-3"></label>
    <label for="v0">Virtual start<select id="v0"><option value="x0">v(0) = x(0)</option><option value="zero">v(0) = 0 (paper)</option></select></label>
+  </fieldset>
+  <fieldset>
+   <legend><span class="swatch pd"></span>Primal–dual</legend>
+   <label class="chk"><input type="checkbox" id="onPD" checked> Simulate</label>
+   <p class="small">Saddle-point flow on x itself, unit gains, λ(0) = y(0) = 0.</p>
+  </fieldset>
+  <fieldset>
+   <legend><span class="swatch liu"></span>Liu et al. (2026)</legend>
+   <label class="chk"><input type="checkbox" id="onLiu" checked> Simulate</label>
+   <label for="lper">One iteration every Δ <output id="lpero"></output><input type="range" id="lper" min="0" max="6" step="1" value="3"></label>
+   <label for="lstep">Step γ, × the bound 1/(2α<sub>φ</sub>) <output id="lstepo"></output><input type="range" id="lstep" min="0" max="7" step="1" value="3"></label>
   </fieldset>
   <fieldset>
    <legend>Network</legend>
@@ -138,18 +162,19 @@ td.bad{background:var(--bad)}
  </form>
 
  <section>
-  <div class="legend" aria-hidden="true"><span><span class="swatch"></span>Law (12), tangent-cone projection</span><span><span class="swatch sp"></span>SP-SGF, Mestres–Cortés</span></div>
+  <div class="prob" id="prob" aria-live="polite"></div>
+  <div class="legend" aria-hidden="true"><span><span class="swatch"></span>Law (12), tangent-cone projection</span><span><span class="swatch sp"></span>SP-SGF, Mestres–Cortés</span><span><span class="swatch pd"></span>Primal–dual</span><span><span class="swatch liu"></span>Liu et al.</span></div>
   <div class="viz" id="viz">
    <div class="chart phase" id="phaseBox">
     <h3>Trajectories in the plane</h3>
-    <p id="phSub">Shaded: feasible set g(x) ≤ 0, with its boundary g = 0. Arrows give the direction, dots mark every tenth of the horizon. Click inside the feasible set to start there.</p>
+    <p id="phSub">Shaded: feasible set g(x) ≤ 0, with its boundary g = 0. Dashed circles are level sets of f around its target c. Arrows give the direction; dots mark ten times equally spaced on the time axis below. Liu et al. jumps from one iterate to the next and does not use x(0). Click inside the feasible set to start there.</p>
     <svg id="ph" role="img" aria-label="Phase portrait of both trajectories with the feasible set"></svg>
     <button type="button" class="ghost" id="resetStart" hidden>Back to the example's start</button>
    </div>
    <div class="side">
     <div class="chart">
      <div class="hrow"><h3>Cost</h3><div class="seg" role="group" aria-label="Cost scale"><button type="button" data-s="log" aria-pressed="true">log</button><button type="button" data-s="lin" aria-pressed="false">linear</button></div></div>
-     <p>f(x(t)) − f*: law (12) goes to 0, SP-SGF to its ε-gap</p>
+     <p id="c1p"></p>
      <svg id="c1" role="img" aria-label="Optimality gap over time"></svg>
     </div>
     <div class="chart">
@@ -163,19 +188,20 @@ td.bad{background:var(--bad)}
    <button type="button" class="pill" id="play">Play</button>
    <input type="range" id="tcur" min="0" max="1000" step="1" value="1000" aria-label="Time cursor">
    <output id="tcuro"></output>
+   <div class="seg" id="tscale" role="group" aria-label="Time axis"><button type="button" data-s="lin" aria-pressed="true">linear time</button><button type="button" data-s="log" aria-pressed="false">log time</button></div>
   </div>
   <div class="charts">
    <div class="chart"><h3>Physical speed</h3><p>max<sub>i</sub> |ẋ<sub>i</sub>| commanded, log scale</p><svg id="c3" role="img" aria-label="Peak physical speed over time"></svg></div>
    <div class="chart"><h3>Distance to the optimum</h3><p>|x(t) − x*|, log scale</p><svg id="c4" role="img" aria-label="Distance to the optimum over time"></svg></div>
   </div>
-  <div class="tablewrap"><table id="tab"><thead><tr><th>At the end of the run</th><th>Law (12)</th><th>SP-SGF</th></tr></thead><tbody></tbody></table></div>
-  <p class="small" style="margin-top:8px">Continuous-time laws integrated with step 10⁻³, shortened so no state moves more than 0.02 per step; law (12) by the local catching-up (projection) scheme, which is exact for feasibility. Messages are sampled every hold period; quantisation and noise act on what is sent.</p>
+  <div class="tablewrap"><table id="tab"><thead></thead><tbody></tbody></table></div>
+  <p class="small" style="margin-top:8px">Law (12), SP-SGF and the primal–dual flow are continuous-time, integrated with step 10⁻³, shortened so no state moves more than 0.02 per step; law (12) by the local catching-up (projection) scheme, which is exact for feasibility, the primal–dual flow by explicit Euler. Liu et al. is discrete: one iteration (two message rounds and an exact local solve per agent) every Δ, or every two hold periods if that is longer, with x held in between; γ is the chosen multiple of 1/(2α<sub>φ</sub>), α<sub>φ</sub> = λ<sub>max</sub>((I − P)D(I − P)) from the multiplier slopes D at y = 0 and at the optimum. Messages are sampled every hold period; quantisation and noise act on what is sent.</p>
  </section>
 </div></main>
 
 <section class="band deep"><div class="wrap">
- <h2>How the two laws move the agents</h2>
- <p class="lede">Both give agent <i>i</i> a share <i>s<sub>i</sub></i> of the constraint, with Σ<sub><i>i</i></sub> <i>s<sub>i</sub></i> = 0, so that each local residual <i>g<sub>i</sub></i>(<i>x<sub>i</sub></i>) + <i>s<sub>i</sub></i> sums to the global one. They differ in who moves the shares and how the physical state follows.</p>
+ <h2>How the four methods move the agents</h2>
+ <p class="lede">All four give agent <i>i</i> a share <i>s<sub>i</sub></i> of the constraint, with Σ<sub><i>i</i></sub> <i>s<sub>i</sub></i> = 0, so that each local residual <i>g<sub>i</sub></i>(<i>x<sub>i</sub></i>) + <i>s<sub>i</sub></i> sums to the global one. They differ in who moves the shares, whether each agent must respect its share at every moment, and how the physical state follows.</p>
  <div class="cols">
   <div>
    <h3>Law (12): shares move with the cost</h3>
@@ -192,6 +218,22 @@ td.bad{background:var(--bad)}
     τ λ̇<sub><i>i</i></sub> = [<i>g<sub>i</sub></i>(<i>v<sub>i</sub></i>) + (<i>Ly</i>)<sub><i>i</i></sub>]<sup>+</sup>, &nbsp; <i>J<sub>i</sub></i>ẋ<sub><i>i</i></sub> ≤ −α(<i>g<sub>i</sub></i>(<i>x<sub>i</sub></i>) + (<i>Ly</i>)<sub><i>i</i></sub>)
    </div>
    <p>Shares <i>s<sub>i</sub></i> = (<i>Ly</i>)<sub><i>i</i></sub> come from saddle-point dynamics on a regularised copy of the problem; agents send <i>y<sub>i</sub></i> and λ<sub><i>i</i></sub>. Only the sum of residuals is kept ≤ 0. Physical speed stays near the gradient, but the limit is the ε-shifted optimum, and a share can exceed what an agent can deliver.</p>
+  </div>
+  <div>
+   <h3>Primal–dual: the textbook baseline</h3>
+   <div class="eq pd">
+    ẋ<sub><i>i</i></sub> = −∇<i>f<sub>i</sub></i>(<i>x<sub>i</sub></i>) − <i>J<sub>i</sub></i><sup>⊤</sup>λ<sub><i>i</i></sub>, &nbsp; ẏ<sub><i>i</i></sub> = −(<i>L</i>λ)<sub><i>i</i></sub><br>
+    λ̇<sub><i>i</i></sub> = [<i>g<sub>i</sub></i>(<i>x<sub>i</sub></i>) + (<i>Ly</i>)<sub><i>i</i></sub>]<sup>+</sup><sub>λ</sub>
+   </div>
+   <p>SP-SGF's virtual layer with ε = 0, run on the physical state itself. No rank condition, no QP, two <i>p</i>-vectors per message, and the exact optimum in the limit. The constraint is met only as <i>t</i> → ∞: while λ builds up, the agents follow their unconstrained descent out of the feasible set, and the cost dips below f*.</p>
+  </div>
+  <div>
+   <h3>Liu et al.: shares from an outer optimiser</h3>
+   <div class="eq liu">
+    <i>x<sub>i</sub></i>(<i>y</i>) = argmin <i>f<sub>i</sub></i>(<i>x<sub>i</sub></i>) s.t. <i>g<sub>i</sub></i>(<i>x<sub>i</sub></i>) + ((<i>I</i> − <i>P</i>)<i>y</i>)<sub><i>i</i></sub> ≤ 0, &nbsp; multiplier μ<sub><i>i</i></sub>(<i>y</i>)<br>
+    ∇φ(<i>y</i>) = (<i>I</i> − <i>P</i>)μ(<i>y</i>), accelerated in <i>y</i> with γ<sub><i>t</i></sub> = γ(<i>t</i> + 1), γ ≤ 1/(2α<sub>φ</sub>); output <i>x</i>(<i>ŷ<sub>t</sub></i>)
+   </div>
+   <p>Discrete. <i>P</i> is the graph's Metropolis–Hastings matrix, so the shares (<i>I</i> − <i>P</i>)<i>y</i> always sum to zero and every iterate is feasible, as with law (12). Each iteration takes two message rounds and an exact constrained solve per agent; the rate is O(1/<i>t</i>²) for strongly convex costs. The paper assumes affine coupling and full row rank per agent: on the circle, exponential and 13-agent rows the same scheme runs outside that theory, and a step above the bound can ask an agent for a share it cannot meet. Liu, Tan, Wu, Dimarogonas &amp; Johansson, Automatica 185 (2026) 112774, Algorithm 1.</p>
   </div>
  </div>
 </div></section>
@@ -245,7 +287,8 @@ td.bad{background:var(--bad)}
     return {
       key: "two", N: 2, n: 1, p: 1, nb: graph(2, "line"), graphName: "single link",
       x0: Float64Array.from(x0), xstar: Float64Array.from([-0.5, 0.5]),
-      s0: paperS0 ? Float64Array.from([0, 0]) : null,
+      s0: paperS0 ? Float64Array.from([0, 0]) : null, cmin: Float64Array.from(c), affine: true,
+      slope(X, M, o) { o[0] = 1; o[1] = 1; },
       c2: c, view: [-2.4, 1.4, -1.2, 2.4], gText: "x₁ + x₂ ≤ 0",
       f: X => 0.5 * ((X[0] - c[0]) ** 2 + (X[1] - c[1]) ** 2),
       gradf(X, o) { o[0] = X[0] - c[0]; o[1] = X[1] - c[1]; },
@@ -274,7 +317,8 @@ td.bad{background:var(--bad)}
     const xs = r > 1 ? [c[0] / r, c[1] / r] : c.slice();
     return {
       key: "circle", N: 2, n: 1, p: 1, nb: graph(2, "line"), graphName: "single link",
-      x0: Float64Array.from(x0), xstar: Float64Array.from(xs), s0: null,
+      x0: Float64Array.from(x0), xstar: Float64Array.from(xs), s0: null, cmin: Float64Array.from(c),
+      slope(X, M, o) { for (let i = 0; i < 2; i++) o[i] = (1 + 2 * M[i]) / (4 * X[i] * X[i]); },
       c2: c, view: [-1.45, 1.45, -1.45, 1.45], gText: "x₁² + x₂² ≤ 1",
       f: X => 0.5 * ((X[0] - c[0]) ** 2 + (X[1] - c[1]) ** 2),
       gradf(X, o) { o[0] = X[0] - c[0]; o[1] = X[1] - c[1]; },
@@ -316,7 +360,8 @@ td.bad{background:var(--bad)}
     const xs = [xOf(c[0], lam), xOf(c[1], lam)];
     return {
       key: "exp", N: 2, n: 1, p: 1, nb: graph(2, "line"), graphName: "single link",
-      x0: Float64Array.from(x0), xstar: Float64Array.from(xs), s0: null, lam,
+      x0: Float64Array.from(x0), xstar: Float64Array.from(xs), s0: null, lam, cmin: Float64Array.from(c),
+      slope(X, M, o) { for (let i = 0; i < 2; i++) o[i] = (1 + M[i] * Math.exp(X[i])) / Math.exp(2 * X[i]); },
       c2: c, view: [-2.4, 1.8, -2.4, 1.8], gText: "eˣ¹ + eˣ² ≤ 2",
       f: X => 0.5 * ((X[0] - c[0]) ** 2 + (X[1] - c[1]) ** 2),
       gradf(X, o) { o[0] = X[0] - c[0]; o[1] = X[1] - c[1]; },
@@ -354,7 +399,8 @@ td.bad{background:var(--bad)}
     };
     return {
       key: "res13", N, n: 2, p: 2, nb: graph(N, "line"), graphName: "line",
-      x0, xstar: xs,
+      x0, xstar: xs, cmin: new Float64Array(2 * N), w: pw,
+      slope(X, M, o) { for (let i = 0; i < N; i++) { o[2 * i] = 1 / (pw[i] * pw[i]); const e = Math.exp(-X[2 * i + 1]); o[2 * i + 1] = (1 + M[2 * i + 1] * e) / (e * e); } },
       f(X) { let s = 0; for (let k = 0; k < X.length; k++) s += 0.5 * X[k] * X[k]; return s; },
       gradf(X, o) { for (let k = 0; k < X.length; k++) o[k] = X[k]; },
       g(X, o) { for (let i = 0; i < N; i++) { o[2 * i] = 5 / N - pw[i] * X[2 * i]; o[2 * i + 1] = -3 / N + Math.exp(-X[2 * i + 1]); } },
@@ -400,7 +446,8 @@ td.bad{background:var(--bad)}
     };
     return {
       key: "budget", N, n: 2, p: 1, nb: graph(N, graphKind || "ring"), graphName: graphKind || "ring",
-      x0: Float64Array.from(data.x0.flat()), xstar: xs,
+      x0: Float64Array.from(data.x0.flat()), xstar: xs, cmin: Float64Array.from(c), affine: true, kv: k, bv: b, lam,
+      slope(X, M, o) { for (let i = 0; i < N; i++) o[i] = k[i] / aa[i]; },
       f(X) { let s = 0; for (let i = 0; i < N; i++) s += 0.5 * k[i] * ((X[2 * i] - c[2 * i]) ** 2 + (X[2 * i + 1] - c[2 * i + 1]) ** 2); return s; },
       gradf(X, o) { for (let i = 0; i < N; i++) { o[2 * i] = k[i] * (X[2 * i] - c[2 * i]); o[2 * i + 1] = k[i] * (X[2 * i + 1] - c[2 * i + 1]); } },
       g(X, o) { for (let i = 0; i < N; i++) o[i] = a[2 * i] * X[2 * i] + a[2 * i + 1] * X[2 * i + 1] - b / N; },
@@ -456,18 +503,32 @@ td.bad{background:var(--bad)}
   function maxAbs(v) { let m = 0; for (let k = 0; k < v.length; k++) { const a = Math.abs(v[k]); if (!(a <= m)) m = a; } return m; }
   function allFinite(v) { for (let k = 0; k < v.length; k++) if (!isFinite(v[k])) return false; return true; }
 
-  function makeRecorder(P, T, nRec) {
+  // Record times: nRec equal steps of the horizon plus nLog log-spaced times from T*1e-5
+  // (at least 1e-3), so that both linear and logarithmic time axes are well sampled.
+  function recordGrid(T, nRec, nLog) {
+    const g = [];
+    for (let k = 0; k <= nRec; k++) g.push((k * T) / nRec);
+    const a = Math.log10(Math.max(1e-3, T * 1e-5)), b = Math.log10(T);
+    if (b > a) for (let k = 0; k <= nLog; k++) g.push(10 ** (a + ((b - a) * k) / nLog));
+    g.sort((u, v) => u - v);
+    const out = [];
+    for (const v of g) if (!out.length || v - out[out.length - 1] > 1e-9 * Math.max(1, T)) out.push(v);
+    out[out.length - 1] = T;
+    return out;
+  }
+  function makeRecorder(P, T, nRec, nLog) {
     const N = P.N, p = P.p, gb = new Float64Array(N * p), fs = P.f(P.xstar);
     const R = { t: [], gap: [], G: [], dist: [], loc: [], speed: [], x: [], fstar: fs };
+    const grid = recordGrid(T, nRec, nLog ?? 300);
     let k = 0, spd = 0;
     R.push = function (t, X, loc, speedNow, force) {
       spd = Math.max(spd, speedNow || 0);
-      while ((k <= nRec && t >= (k * T) / nRec - 1e-12) || force) {
+      while ((k < grid.length && t >= grid[k] - 1e-12) || force) {
         P.g(X, gb);
         let G = -Infinity;
         for (let j = 0; j < p; j++) { let s = 0; for (let i = 0; i < N; i++) s += gb[i * p + j]; G = Math.max(G, s); }
         let d = 0; for (let m = 0; m < X.length; m++) d += (X[m] - P.xstar[m]) ** 2;
-        R.t.push(force ? t : (k * T) / nRec); R.gap.push(P.f(X) - fs); R.G.push(G); R.dist.push(Math.sqrt(d));
+        R.t.push(force ? t : grid[k]); R.gap.push(P.f(X) - fs); R.G.push(G); R.dist.push(Math.sqrt(d));
         R.loc.push(loc); R.speed.push(spd); spd = 0;
         if (X.length <= 2) R.x.push([X[0], X[1]]);
         if (force) break;
@@ -512,11 +573,11 @@ td.bad{background:var(--bad)}
   }
 
   // ---------------------------------------------------------------- TC-PDS, law (12)
-  function runTC(P, o) {
+  function* runTCGen(P, o) {
     const { N, n, p } = P;
     const T = o.T, h = o.h ?? 1e-3, gain = o.gain ?? 1, period = o.period ?? 0, mode = o.mode || "consistent";
     const quant = o.quant ?? 0, noise = o.noise ?? 0, maxMove = o.maxMove ?? 0.02;
-    const maxSteps = o.maxSteps ?? 400000, divBound = o.divBound ?? 1e4, nRec = o.nRec ?? 600;
+    const maxSteps = o.maxSteps ?? Math.max(400000, Math.ceil((3 * T) / h)), divBound = o.divBound ?? 1e4, nRec = o.nRec ?? 600;
     const speedBound = o.speedBound ?? 1e12;
     const r = rng32(o.seed ?? 1);
     let X = Float64Array.from(P.x0);
@@ -525,7 +586,7 @@ td.bad{background:var(--bad)}
     const w = new Float64Array(N * p), Rw = new Float64Array(N * n), nom = new Float64Array(N * n);
     let Xn = new Float64Array(N * n), Sn = new Float64Array(N * p);
     const Z = new Float64Array(N * n), gb = new Float64Array(N * p);
-    const R = makeRecorder(P, T, nRec), due = makeDue(period);
+    const R = makeRecorder(P, T, nRec, o.nLog), due = makeDue(period);
     let t = 0, steps = 0, msgs = 0, first = true, diverged = false, speedNow = 0;
     while (true) {
       P.gradf(X, gf); P.Rtg(X, gf, q);
@@ -550,19 +611,20 @@ td.bad{background:var(--bad)}
       [X, Xn] = [Xn, X]; [S, Sn] = [Sn, S];
       t += hk; steps++;
       if (!allFinite(X) || maxAbs(X) > divBound || !(speedNow < speedBound)) { diverged = true; break; }
+      if ((steps & 16383) === 0) yield t;
     }
     if (diverged || t < T - 1e-9) R.push(t, X, NaN, speedNow, true);
     return { rec: R, sum: summarize(R, { steps, diverged, tEnd: t, msgs, scalarsPerMsg: p, stateDim: n + p }), X };
   }
 
   // ---------------------------------------------------------------- SP-SGF, Mestres–Cortés (11)
-  function runSP(P, o) {
+  function* runSPGen(P, o) {
     const { N, n, p } = P;
     const T = o.T, h = o.h ?? 1e-3, alpha = o.alpha ?? 1, tau = o.tau ?? 1, eps = o.eps ?? 1e-3;
     const period = o.period ?? 0, mode = o.mode || "consistent", quant = o.quant ?? 0, noise = o.noise ?? 0;
     const pmode = mode === "naive" ? "naive" : "consistent";      // physical layer
     const vmode = mode === "consistent" ? "consistent" : "naive"; // virtual layer ('hybrid': own current value)
-    const maxMove = o.maxMove ?? 0.02, maxSteps = o.maxSteps ?? 400000, divBound = o.divBound ?? 1e4, nRec = o.nRec ?? 600;
+    const maxMove = o.maxMove ?? 0.02, maxSteps = o.maxSteps ?? Math.max(400000, Math.ceil((3 * T) / h)), divBound = o.divBound ?? 1e4, nRec = o.nRec ?? 600;
     const Lyv = new Float64Array(N * p);
     const speedBound = o.speedBound ?? 1e12;
     const r = rng32(o.seed ?? 1);
@@ -575,7 +637,7 @@ td.bad{background:var(--bad)}
     const gf = new Float64Array(N * n), Xi0 = new Float64Array(N * n), Xi = new Float64Array(N * n);
     const gfv = new Float64Array(N * n), jl = new Float64Array(N * n), dV = new Float64Array(N * n);
     const dY = new Float64Array(N * p), dL = new Float64Array(N * p);
-    const R = makeRecorder(P, T, nRec), due = makeDue(period);
+    const R = makeRecorder(P, T, nRec, o.nLog), due = makeDue(period);
     let t = 0, steps = 0, msgs = 0, first = true, diverged = false, speedNow = 0;
     while (true) {
       if (first || due(t)) { transmit(Y, yh, r, quant, noise); transmit(Lam, lh, r, quant, noise); msgs++; first = false; }
@@ -606,12 +668,150 @@ td.bad{background:var(--bad)}
       speedNow = maxAbs(Xi);
       t += hk; steps++;
       if (!allFinite(X) || maxAbs(X) > divBound || !(speedNow < speedBound)) { diverged = true; break; }
+      if ((steps & 16383) === 0) yield t;
     }
     if (diverged || t < T - 1e-9) R.push(t, X, NaN, speedNow, true);
     return { rec: R, sum: summarize(R, { steps, diverged, tEnd: t, msgs, scalarsPerMsg: 2 * p, stateDim: 2 * n + 2 * p }), X };
   }
 
-  root.SIM = { rng32, gauss, graph, twoAgent, circle2, expsum2, resource13, budget, makeBudgetData, runTC, runSP };
+  // ---------------------------------------------------------------- distributed primal–dual (baseline)
+  // Saddle-point flow of the Lagrangian with local multipliers kept in agreement through the graph:
+  //   ẋᵢ = −∇fᵢ(xᵢ) − Jᵢᵀλᵢ,  ẏᵢ = −(Lλ)ᵢ,  λ̇ᵢ = [gᵢ(xᵢ) + (Ly)ᵢ]⁺ (projected at λᵢ = 0),
+  // run directly on the physical state (SP-SGF's virtual layer with ε = 0 and v = x). Feasible
+  // only in the limit; explicit Euler with the same step rules as the other flows.
+  function* runPDGen(P, o) {
+    const { N, n, p } = P;
+    const T = o.T, h = o.h ?? 1e-3, period = o.period ?? 0, mode = o.mode || "consistent";
+    const quant = o.quant ?? 0, noise = o.noise ?? 0, maxMove = o.maxMove ?? 0.02;
+    const maxSteps = o.maxSteps ?? Math.max(400000, Math.ceil((3 * T) / h)), divBound = o.divBound ?? 1e4, nRec = o.nRec ?? 600;
+    const vmode = mode === "consistent" ? "consistent" : "naive";
+    const r = rng32(o.seed ?? 1);
+    const X = Float64Array.from(P.x0), Y = new Float64Array(N * p), Lam = new Float64Array(N * p);
+    const yh = new Float64Array(N * p), lh = new Float64Array(N * p), Ly = new Float64Array(N * p), Ll = new Float64Array(N * p);
+    const gX = new Float64Array(N * p), dL = new Float64Array(N * p);
+    const gf = new Float64Array(N * n), jl = new Float64Array(N * n), dX = new Float64Array(N * n);
+    const R = makeRecorder(P, T, nRec, o.nLog), due = makeDue(period);
+    let t = 0, steps = 0, msgs = 0, first = true, diverged = false, speedNow = 0;
+    while (true) {
+      if (first || due(t)) { transmit(Y, yh, r, quant, noise); transmit(Lam, lh, r, quant, noise); msgs++; first = false; }
+      lap(P.nb, Y, yh, p, vmode, 1, Ly); lap(P.nb, Lam, lh, p, vmode, 1, Ll);
+      P.g(X, gX);
+      let loc = -Infinity; for (let m = 0; m < N * p; m++) loc = Math.max(loc, gX[m] + Ly[m]);
+      R.push(t, X, loc, speedNow);
+      if (t >= T - 1e-12 || steps >= maxSteps) break;
+      P.gradf(X, gf); P.JTl(X, Lam, jl);
+      for (let m = 0; m < N * n; m++) dX[m] = -gf[m] - jl[m];
+      for (let m = 0; m < N * p; m++) dL[m] = Lam[m] > 0 ? gX[m] + Ly[m] : Math.max(0, gX[m] + Ly[m]);
+      let hk = Math.min(h, T - t, maxMove / Math.max(1e-300, maxAbs(dX), maxAbs(Ll), maxAbs(dL)));
+      if (period > 0) hk = Math.min(hk, Math.max(1e-12, (Math.floor(t / period + 1e-9) + 1) * period - t));
+      for (let m = 0; m < N * n; m++) X[m] += hk * dX[m];
+      for (let m = 0; m < N * p; m++) { Y[m] -= hk * Ll[m]; Lam[m] = Math.max(0, Lam[m] + hk * dL[m]); }
+      speedNow = maxAbs(dX);
+      t += hk; steps++;
+      if (!allFinite(X) || maxAbs(X) > divBound) { diverged = true; break; }
+      if ((steps & 16383) === 0) yield t;
+    }
+    if (diverged || t < T - 1e-9) R.push(t, X, NaN, speedNow, true);
+    return { rec: R, sum: summarize(R, { steps, diverged, tEnd: t, msgs, scalarsPerMsg: 2 * p, stateDim: n + 2 * p }), X };
+  }
+
+  // ---------------------------------------------------------------- Liu, Tan, Wu, Dimarogonas, Johansson
+  // "Achieving violation-free distributed optimization under coupling constraints", Automatica 185
+  // (2026) 112774, Algorithm 1. Each coupled row gets auxiliary variables y and the symmetric,
+  // doubly stochastic Metropolis–Hastings matrix P of the graph; agent i's local problem is
+  //   min fᵢ(xᵢ)  s.t.  gᵢ(xᵢ) + ((I − P)y)ᵢ ≤ 0,
+  // with multiplier μᵢ(y). Since 1ᵀ(I − P) = 0, every y gives a feasible x(y). The outer gradient is
+  // ∇φ(y) = (I − P)ᵀμ(y) (their Lemma 2), minimised by accelerated dual averaging with
+  // γ_t = γ(t + 1), Γ_t = Σ γ_τ, γ ≤ 1/(2α_φ). The gradient is taken at the extrapolated point
+  // (Cohen, Diakonikolas & Orecchia's AGD+, which the paper cites), the output is x(ŷ).
+  // The paper assumes affine coupling; on nonlinear rows the same scheme runs outside its theory.
+  function mhWeights(nb) {
+    return nb.map((js) => js.map(j => [j, 1 / (1 + Math.max(js.length, nb[j].length))]));
+  }
+  function lapW(W, own, hat, p, mode, out) {   // ((I − P) v)ᵢ = Σⱼ pᵢⱼ (vᵢ − vⱼ)
+    for (let i = 0; i < W.length; i++) for (let k = 0; k < p; k++) {
+      const self = mode === "consistent" ? hat[i * p + k] : own[i * p + k];
+      let s = 0; for (const [j, w] of W[i]) s += w * (self - hat[j * p + k]);
+      out[i * p + k] = s;
+    }
+  }
+  function lmaxIPDIP(W, D, p, k) {              // λ_max((I − P) diag(D_row k) (I − P)) by power iteration
+    const N = W.length; let v = new Float64Array(N);
+    const u = new Float64Array(N), w = new Float64Array(N);
+    for (let i = 0; i < N; i++) v[i] = Math.sin(1.3 + 2.1 * i) + 0.1 * i;
+    const IP = (a, out) => { for (let i = 0; i < N; i++) { let s = 0; for (const [j, wt] of W[i]) s += wt * (a[i] - a[j]); out[i] = s; } };
+    let lam = 0;
+    for (let it = 0; it < 400; it++) {
+      IP(v, u); for (let i = 0; i < N; i++) u[i] *= D[i * p + k]; IP(u, w);
+      let nv = 0, nw = 0; for (let i = 0; i < N; i++) { nv += v[i] * v[i]; nw += w[i] * w[i]; }
+      if (!(nw > 0)) return 0;
+      lam = Math.sqrt(nw / nv); const s = 1 / Math.sqrt(nw);
+      for (let i = 0; i < N; i++) v[i] = w[i] * s;
+    }
+    return lam;
+  }
+  function* runLiuGen(P, o) {
+    const { N, n, p } = P;
+    const T = o.T, period = o.period ?? 0, mode = o.mode || "consistent", quant = o.quant ?? 0, noise = o.noise ?? 0;
+    const it = Math.max(o.iterPeriod ?? 0.1, 2 * period), fac = o.stepFactor ?? 1, nRec = o.nRec ?? 600, divBound = o.divBound ?? 1e4;
+    const ymode = mode === "naive" ? "naive" : "consistent", mmode = mode === "consistent" ? "consistent" : "naive";
+    const r = rng32(o.seed ?? 1), W = mhWeights(P.nb);
+    const gf = new Float64Array(N * n), q = new Float64Array(N * p), gb = new Float64Array(N * p);
+    const local = (Rsh, Xo, Mu) => {
+      if (!P.projSet(P.cmin, Rsh, Xo) || !allFinite(Xo)) return false;
+      P.gradf(Xo, gf); P.Rtg(Xo, gf, q);
+      for (let m = 0; m < N * p; m++) Mu[m] = Math.max(0, -q[m]);
+      return allFinite(Mu);
+    };
+    // step: γ = factor / (2 α_φ), with α_φ = max over rows of λ_max((I − P) D (I − P)) and D the
+    // larger of the multiplier slopes dμᵢ/drᵢ at y = 0 and at the optimum (exact when affine)
+    const D = new Float64Array(N * p), Dt = new Float64Array(N * p), Xt = new Float64Array(N * n), Mt = new Float64Array(N * p);
+    if (local(new Float64Array(N * p), Xt, Mt)) P.slope(Xt, Mt, D);
+    Xt.set(P.xstar); P.gradf(Xt, gf); P.Rtg(Xt, gf, q);
+    for (let m = 0; m < N * p; m++) Mt[m] = Math.max(0, -q[m]);
+    P.slope(Xt, Mt, Dt);
+    for (let m = 0; m < N * p; m++) D[m] = Math.max(isFinite(D[m]) ? D[m] : 0, isFinite(Dt[m]) ? Dt[m] : 0);
+    let alphaPhi = 0; for (let k = 0; k < p; k++) alphaPhi = Math.max(alphaPhi, lmaxIPDIP(W, D, p, k));
+    const gamma = fac / (2 * Math.max(alphaPhi, 1e-12));
+    const Yc = new Float64Array(N * p), Z = new Float64Array(N * p), Yh = new Float64Array(N * p);
+    const yh = new Float64Array(N * p), Rsh = new Float64Array(N * p), Mu = new Float64Array(N * p), muh = new Float64Array(N * p);
+    const G = new Float64Array(N * p), Xc = new Float64Array(N * n), Xo = new Float64Array(N * n), Mo = new Float64Array(N * p);
+    const X = Float64Array.from(P.x0);   // agents hold x(0) until the first iterate arrives
+    const R = makeRecorder(P, T, nRec, o.nLog);
+    let t = 0, msgs = 0, iters = 0, failed = false, failT = NaN, loc = NaN, Gam = 0, failKind = "";
+    R.push(0, X, NaN, 0);
+    for (let k = 1; ; k++) {
+      const tk = k * it;
+      if (tk > T + 1e-9) { R.push(T, X, loc, 0); t = T; break; }
+      R.push(tk - 1e-9 * Math.max(1, tk), X, loc, 0);
+      const gk = gamma * (k + 1); Gam += gk; const a = gk / Gam;
+      if (k === 1) Yc.fill(0); else for (let m = 0; m < N * p; m++) Yc[m] = (1 - a) * Yh[m] + a * Z[m];
+      transmit(Yc, yh, r, quant, noise); lapW(W, Yc, yh, p, ymode, Rsh);         // round 1: y
+      if (!local(Rsh, Xc, Mu)) { failed = true; failT = tk; failKind = "infeasible"; break; }
+      transmit(Mu, muh, r, quant, noise); lapW(W, Mu, muh, p, mmode, G);         // round 2: μ → ∇φ
+      msgs += 2;
+      if (k === 1) for (let m = 0; m < N * p; m++) { Z[m] = -gk * G[m]; Yh[m] = Z[m]; }
+      else { for (let m = 0; m < N * p; m++) Z[m] -= gk * G[m]; for (let m = 0; m < N * p; m++) Yh[m] = (1 - a) * Yh[m] + a * Z[m]; }
+      transmit(Yh, yh, r, quant, noise); lapW(W, Yh, yh, p, ymode, Rsh);         // ŷ rides on the next round 1
+      if (!local(Rsh, Xo, Mo)) { failed = true; failT = tk; failKind = "infeasible"; break; }
+      P.g(Xo, gb); loc = -Infinity; for (let m = 0; m < N * p; m++) loc = Math.max(loc, gb[m] + Rsh[m]);
+      let jump = 0; for (let m = 0; m < N * n; m++) jump = Math.max(jump, Math.abs(Xo[m] - X[m]));
+      X.set(Xo); t = tk; iters = k;
+      R.push(tk, X, loc, jump / it);
+      if (maxAbs(X) > divBound) { failed = true; failT = tk; failKind = "diverged"; break; }
+      if ((k & 255) === 0) yield t;
+    }
+    if (failed) R.push(failT, X, NaN, 0, true);
+    return { rec: R, sum: summarize(R, { steps: iters, iters, diverged: failed, liuFail: failed, failKind, tEnd: failed ? failT : t, msgs, scalarsPerMsg: 2 * p, stateDim: n + 3 * p, gamma, alphaPhi, iterPeriod: it }), X };
+  }
+
+  function drain(gen) { let r; do { r = gen.next(); } while (!r.done); return r.value; }
+  const runTC = (P, o) => drain(runTCGen(P, o));
+  const runSP = (P, o) => drain(runSPGen(P, o));
+  const runPD = (P, o) => drain(runPDGen(P, o));
+  const runLiu = (P, o) => drain(runLiuGen(P, o));
+
+  root.SIM = { rng32, gauss, graph, twoAgent, circle2, expsum2, resource13, budget, makeBudgetData, recordGrid, runTC, runSP, runPD, runLiu, runTCGen, runSPGen, runPDGen, runLiuGen, mhWeights };
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
 </script>
@@ -626,14 +826,18 @@ const fmt = (v, d = 2) => {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";
   if (!isFinite(v)) return v > 0 ? "∞" : "−∞";
   const a = Math.abs(v);
-  if (a !== 0 && (a < 1e-3 || a >= 1e4)) { const e = Math.floor(Math.log10(a)); return `${(v / 10 ** e).toFixed(1)}×10${sup(e)}`; }
-  return (+v.toPrecision(d + 1)).toString();
+  if (a !== 0 && (a < 1e-3 || a >= 1e4)) { const e = Math.floor(Math.log10(a)); return `${(v / 10 ** e).toFixed(1)}×10${sup(e)}`.replace("-", "−"); }
+  return (+v.toPrecision(d + 1)).toString().replace("-", "−");
 };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const PERIODS = [0, 0.002, 0.005, 0.01, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.3, 0.5, 0.7, 1, 1.5, 2];
 const QUANTS = [0, 1e-4, 3e-4, 1e-3, 3e-3, 0.01, 0.03, 0.1, 0.3, 0.5, 1];
 const NOISES = QUANTS;
+const LIUPER = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1];
+const LSTEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+const HORIZONS = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150, 200, 300, 500, 1000, 1500, 2000];
+const hIndex = T => { let b = 0; HORIZONS.forEach((v, i) => { if (Math.abs(Math.log(v / T)) < Math.abs(Math.log(HORIZONS[b] / T))) b = i; }); return b; };
 const TWO_D = new Set(["twoB", "twoI", "circ", "circX", "exp"]);
 
 const PRESETS = [
@@ -651,26 +855,47 @@ const PRESETS = [
   { id: "naive", name: "Naive hold", s: { ex: "ring", T: 30, per: 12, mode: "naive", tau: -1 } },
   { id: "quant", name: "Quantised messages", s: { ex: "ring", T: 30, per: 3, quant: 7, mode: "hybrid" } },
   { id: "noise", name: "Noisy, naive hold", s: { ex: "ring", T: 30, per: 3, noise: 9, mode: "naive" } },
-  { id: "noise", name: "Noisy, naive hold", s: { ex: "ring", T: 30, per: 3, noise: 9, mode: "naive" } }
+  { id: "noiseC", name: "Noisy, edge-consistent", s: { ex: "ring", T: 30, per: 3, noise: 9, mode: "consistent" } },
+  { id: "liuStep", name: "Liu et al., step above its bound", s: { ex: "circ", T: 8, lstep: 5 } },
+  { id: "long", name: "Long run, T = 1000", s: { ex: "ring", T: 1000 } }
 ];
-const DEFAULTS = { ex: "twoB", T: 8, gain: 0, tau: 0, alpha: 0, eps: -3, v0: "x0", per: 0, mode: "consistent", quant: 0, noise: 0, N: 12, gk: "ring", dseed: 2, onTC: true, onSP: true };
+const DEFAULTS = { ex: "twoB", T: 8, gain: 0, tau: 0, alpha: 0, eps: -3, v0: "x0", per: 0, mode: "consistent", quant: 0, noise: 0, N: 12, gk: "ring", dseed: 2, onTC: true, onSP: true, onPD: true, onLiu: true, lper: 3, lstep: 3 };
 
-let customStart = null, costScale = "log", cursorT = Infinity, playing = false;
+let customStart = null, costScale = "log", cursorT = Infinity, playing = false, timeScale = "auto";
+// The time axis maps t in [0, T] to a fraction in [0, 1]; on a log axis it starts at the
+// first logarithmic record time, max(1e-3, T*1e-5), and t = 0 sits at the left edge.
+function timeAxis(T) {
+  const log = timeScale === "log" || (timeScale === "auto" && T > 100);
+  const t0 = Math.max(1e-3, T * 1e-5), a = Math.log10(t0), b = Math.log10(T);
+  return {
+    log, T, t0,
+    frac: t => log ? (t <= t0 ? 0 : (Math.log10(Math.min(t, T)) - a) / (b - a)) : Math.max(0, Math.min(1, t / T)),
+    time: f => log ? (f <= 0 ? 0 : 10 ** (a + f * (b - a))) : f * T,
+    ticks() {
+      if (!log) return niceTicks(0, T, 5);
+      const out = []; for (let e = Math.ceil(a); e <= Math.floor(b + 1e-9); e++) out.push(10 ** e);
+      return out.length > 6 ? out.filter((_, i) => i % 2 === (out.length - 1) % 2) : out;
+    }
+  };
+}
+const tLabel = v => v >= 1e4 || v < 1e-2 ? "10" + sup(Math.round(Math.log10(v))) : fmt(v);
 
 function setState(s) {
   const st = Object.assign({}, DEFAULTS, s);
   for (const [k, v] of Object.entries(st)) {
     const el = $(k); if (!el) continue;
-    if (el.type === "checkbox") el.checked = !!v; else el.value = v;
+    if (k === "T") el.value = hIndex(v);
+    else if (el.type === "checkbox") el.checked = !!v; else el.value = v;
   }
   customStart = null; syncLabels();
 }
 function read() {
   const v = id => $(id).value;
   return {
-    ex: v("ex"), T: +v("T"), gain: 10 ** +v("gain"), tau: 10 ** +v("tau"), alpha: 10 ** +v("alpha"), eps: 10 ** +v("eps"),
+    ex: v("ex"), T: HORIZONS[+v("T")], gain: 10 ** +v("gain"), tau: 10 ** +v("tau"), alpha: 10 ** +v("alpha"), eps: 10 ** +v("eps"),
     v0zero: v("v0") === "zero", period: PERIODS[+v("per")], mode: v("mode"), quant: QUANTS[+v("quant")], noise: NOISES[+v("noise")],
-    N: +v("N"), gk: v("gk"), dseed: Math.max(1, Math.round(+v("dseed") || 1)), onTC: $("onTC").checked, onSP: $("onSP").checked
+    N: +v("N"), gk: v("gk"), dseed: Math.max(1, Math.round(+v("dseed") || 1)), onTC: $("onTC").checked, onSP: $("onSP").checked,
+    onPD: $("onPD").checked, onLiu: $("onLiu").checked, iterPeriod: LIUPER[+v("lper")], stepFactor: LSTEPS[+v("lstep")]
   };
 }
 function syncLabels() {
@@ -680,6 +905,8 @@ function syncLabels() {
   $("epso").textContent = fmt(o.eps); $("pero").textContent = o.period === 0 ? "continuous" : fmt(o.period);
   $("quanto").textContent = o.quant === 0 ? "off" : fmt(o.quant); $("noiseo").textContent = o.noise === 0 ? "off" : fmt(o.noise);
   $("randBox").hidden = o.ex !== "rand";
+  $("lpero").textContent = fmt(Math.max(o.iterPeriod, 2 * o.period)) + (2 * o.period > o.iterPeriod ? " (2 holds)" : "");
+  $("lstepo").textContent = fmt(o.stepFactor) + "×";
 }
 function problem(o) {
   const cs = TWO_D.has(o.ex) ? customStart : null;
@@ -739,8 +966,8 @@ function drawLine(svg, cfg) {
     if (cfg.zeroBand) { const pad = Math.max((y1 - y0) * 0.08, 0.05); y1 = Math.max(y1, pad); y0 -= pad * 0.5; }
     const pad = (y1 - y0) * 0.06 || 1; y0 -= pad; y1 += pad;
   }
-  const T = cfg.T;
-  const X = t => m.l + (t / T) * iw;
+  const T = cfg.T, TA = timeAxis(T);
+  const X = t => m.l + TA.frac(t) * iw;
   const Y = y => cfg.log ? m.t + ih - ((Math.log10(Math.max(y, cfg.floor ?? 1e-12)) - y0) / (y1 - y0)) * ih : m.t + ih - ((y - y0) / (y1 - y0)) * ih;
   if (cfg.zeroBand && y1 > 0) el("rect", { x: m.l, y: m.t, width: iw, height: Math.max(0, Y(0) - m.t), fill: css("--bad") }, svg);
   const yt = cfg.log ? Array.from({ length: y1 - y0 + 1 }, (_, k) => y0 + k).filter((e, _, a) => a.length <= 7 || (e - y0) % Math.ceil(a.length / 6) === 0) : niceTicks(y0, y1, 4);
@@ -750,10 +977,11 @@ function drawLine(svg, cfg) {
     el("text", { x: m.l - 8, y: yy + 4, "text-anchor": "end", "font-size": 12, fill: mute }, svg).textContent = cfg.log ? (v === 0 ? "1" : "10" + sup(v)) : fmt(v);
   }
   if (cfg.zeroBand) el("line", { x1: m.l, x2: m.l + iw, y1: Y(0), y2: Y(0), stroke: ink, "stroke-width": 1 }, svg);
-  for (const v of niceTicks(0, T, 5)) {
+  for (const v of TA.ticks()) {
     el("line", { x1: X(v), x2: X(v), y1: m.t + ih, y2: m.t + ih + 4, stroke: mute }, svg);
-    el("text", { x: X(v), y: m.t + ih + 18, "text-anchor": "middle", "font-size": 12, fill: mute }, svg).textContent = fmt(v);
+    el("text", { x: X(v), y: m.t + ih + 18, "text-anchor": "middle", "font-size": 12, fill: mute }, svg).textContent = TA.log ? tLabel(v) : fmt(v);
   }
+  if (TA.log) el("text", { x: m.l + iw, y: m.t + ih + 18, dy: 12, "text-anchor": "end", "font-size": 11, fill: mute }, svg).textContent = "";
   el("line", { x1: m.l, x2: m.l + iw, y1: m.t + ih, y2: m.t + ih, stroke: mute }, svg);
   const ends = [];
   for (const s of S) {
@@ -761,17 +989,20 @@ function drawLine(svg, cfg) {
     for (let k = 0; k < s.t.length; k++) {
       const y = s.y[k];
       if (!isFinite(y) || (cfg.log && !(y > 0))) { pen = false; continue; }
+      if (TA.log && s.t[k] < TA.t0 && k + 1 < s.t.length && s.t[k + 1] <= TA.t0) continue;
       const px = X(s.t[k]).toFixed(1), py = Y(y).toFixed(1);
       d += (pen ? "L" : "M") + px + " " + py; pen = true; last = [+px, +py];
     }
-    el("path", { d, fill: "none", stroke: s.color, "stroke-width": 2, "stroke-dasharray": s.dash ? "6 4" : "none", "stroke-linejoin": "round" }, svg);
+    el("path", { d, fill: "none", stroke: s.color, "stroke-width": 2, "stroke-dasharray": s.dash || "none", "stroke-linejoin": "round" }, svg);
     if (last) ends.push({ x: last[0], y: last[1], name: s.short, div: s.div });
   }
   ends.sort((a, b) => a.y - b.y);
   for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 14) ends[k].y = ends[k - 1].y + 14;
+  let lim = m.t + ih - 6;   // keep end labels above the time axis and its numbers
+  for (let k = ends.length - 1; k >= 0; k--) { ends[k].ly = Math.min(ends[k].y, lim); lim = ends[k].ly - 14; }
   for (const e of ends) {
     if (e.div) el("text", { x: e.x, y: e.y - 6, "text-anchor": "middle", "font-size": 13, fill: ink }, svg).textContent = "✕";
-    el("text", { x: Math.min(e.x + 6, m.l + iw + 6), y: e.y + 4, "font-size": 12, fill: ink }, svg).textContent = e.name;
+    el("text", { x: Math.min(e.x + 6, m.l + iw + 6), y: e.ly + 4, "font-size": 12, fill: ink }, svg).textContent = e.name;
   }
   // linked time cursor
   const cur = el("g", { "pointer-events": "none" }, svg);
@@ -793,9 +1024,9 @@ function drawLine(svg, cfg) {
   const move = ev => {
     if (playing) stopPlay();
     const r = svg.getBoundingClientRect(); const px = ev.clientX - r.left;
-    const t = Math.max(0, Math.min(T, ((px - m.l) / iw) * T));
+    const t = TA.time(Math.max(0, Math.min(1, (px - m.l) / iw)));
     setCursor(t);
-    tip.innerHTML = [`<div>t = ${fmt(t)}</div>`].concat(S.map(s => `<div><span style="color:${s.color}">${s.dash ? "╌╌" : "──"}</span> ${esc(s.short)}: ${fmt(interp(s.t, s.y, t))}</div>`)).join("");
+    tip.innerHTML = [`<div>t = ${fmt(t)}</div>`].concat(S.map(s => `<div><span style="color:${s.color}">${s.glyph}</span> ${esc(s.short)}: ${fmt(interp(s.t, s.y, t))}</div>`)).join("");
     tip.hidden = false;
     const tw = tip.offsetWidth; let left = px + 14; if (left + tw > wrap.clientWidth) left = px - tw - 14;
     tip.style.left = Math.max(0, left) + "px"; tip.style.top = (svg.offsetTop + 8) + "px";
@@ -907,10 +1138,10 @@ function drawPhase(svg, P, T) {
   for (const r of runs) {
     const xs = r.res.rec.x.filter(q => isFinite(q[0]) && isFinite(q[1]));
     const sp = xs.map(q => [X(Math.max(a0 - 50, Math.min(a1 + 50, q[0]))), Y(Math.max(b0 - 50, Math.min(b1 + 50, q[1])))]);
-    el("path", { d: sp.map((q, i) => (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1)).join(""), fill: "none", stroke: r.color, "stroke-width": 2.2, "stroke-dasharray": r.dash ? "7 4" : "none", "stroke-linejoin": "round" }, clipG);
+    el("path", { d: sp.map((q, i) => (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1)).join(""), fill: "none", stroke: r.color, "stroke-width": 2.2, "stroke-dasharray": r.dash || "none", "stroke-linejoin": "round" }, clipG);
     arrowsAlong(clipG, sp, r.color, 4);
     for (let q = 1; q < nDots; q++) {
-      const p = interpPt(r.res.rec, (q * T) / nDots); if (!p) continue;
+      const p = interpPt(r.res.rec, timeAxis(T).time(q / nDots)); if (!p) continue;
       el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 3, fill: r.dash ? bg : r.color, stroke: r.color, "stroke-width": 1.5 }, svg);
     }
   }
@@ -935,7 +1166,7 @@ function setCursor(t) {
   if (!LAST) return;
   const T = LAST.o.T;
   cursorT = Math.max(0, Math.min(T, t));
-  $("tcur").value = Math.round((cursorT / T) * 1000);
+  $("tcur").value = Math.round(timeAxis(T).frac(cursorT) * 1000);
   $("tcuro").textContent = `t = ${fmt(cursorT)} of ${fmt(T)}`;
   for (const id of ["ph", "c1", "c2", "c3", "c4"]) { const s = $(id); if (s && s._cur && !s.closest("[hidden]")) s._cur(cursorT); }
 }
@@ -948,46 +1179,113 @@ function startPlay() {
   const dur = 6000;
   const step = ts => {
     if (!playing) return;
-    if (lastTs) setCursor(cursorT + ((ts - lastTs) / dur) * LAST.o.T);
+    if (lastTs) { const TA = timeAxis(LAST.o.T); setCursor(TA.time(Math.min(1, TA.frac(cursorT) + (ts - lastTs) / dur))); }
     lastTs = ts;
     if (cursorT >= LAST.o.T - 1e-9) { stopPlay(); return; }
     raf = requestAnimationFrame(step);
   };
   raf = requestAnimationFrame(step);
 }
+let runToken = 0;
 function run() {
   stopPlay();
   const o = read(); syncLabels();
-  const P0 = problem(o);
+  const P0 = problem(o), token = ++runToken;
   const common = { T: o.T, period: o.period, quant: o.quant, noise: o.noise, seed: 7 };
-  const t0 = performance.now(); runs = [];
-  if (o.onTC) runs.push({ key: "tc", short: "(12)", color: css("--tc"), dash: false, res: SIM.runTC(problem(o), Object.assign({}, common, { gain: o.gain, mode: o.mode === "naive" ? "naive" : "consistent" })) });
-  if (o.onSP) runs.push({ key: "sp", short: "SP-SGF", color: css("--sp"), dash: true, res: SIM.runSP(problem(o), Object.assign({}, common, { tau: o.tau, alpha: o.alpha, eps: o.eps, v0zero: o.v0zero, mode: o.mode })) });
-  const ms = performance.now() - t0;
-  let note = `${P0.N} agents, ${P0.graphName} graph, ${P0.p} coupled row${P0.p > 1 ? "s" : ""}; simulated in ${Math.round(ms)} ms.`;
+  const jobs = [];
+  if (o.onTC) jobs.push({ key: "tc", short: "(12)", color: css("--tc"), dash: null, glyph: "──", gen: SIM.runTCGen(problem(o), Object.assign({}, common, { gain: o.gain, mode: o.mode === "naive" ? "naive" : "consistent" })), tNow: 0 });
+  if (o.onSP) jobs.push({ key: "sp", short: "SP-SGF", color: css("--sp"), dash: "6 4", glyph: "╌╌", gen: SIM.runSPGen(problem(o), Object.assign({}, common, { tau: o.tau, alpha: o.alpha, eps: o.eps, v0zero: o.v0zero, mode: o.mode })), tNow: 0 });
+  if (o.onPD) jobs.push({ key: "pd", short: "PD", color: css("--pd"), dash: "2 3", glyph: "┈┈", gen: SIM.runPDGen(problem(o), Object.assign({}, common, { mode: o.mode })), tNow: 0 });
+  if (o.onLiu) jobs.push({ key: "liu", short: "Liu", color: css("--liu"), dash: "10 3 2 3", glyph: "─·", gen: SIM.runLiuGen(problem(o), Object.assign({}, common, { mode: o.mode, iterPeriod: o.iterPeriod, stepFactor: o.stepFactor })), tNow: 0 });
+  const t0 = performance.now();
+  const slice = () => {
+    if (token !== runToken) return;           // replaced by newer settings
+    const s0 = performance.now();
+    let pending = jobs.filter(j => !j.res);
+    while (pending.length && performance.now() - s0 < 40) {
+      for (const j of pending) { const nx = j.gen.next(); if (nx.done) j.res = nx.value; else j.tNow = nx.value; }
+      pending = jobs.filter(j => !j.res);
+    }
+    if (pending.length) {
+      const tmin = Math.min(...pending.map(j => j.tNow));
+      $("status").textContent = `Simulating… t = ${fmt(tmin)} of ${fmt(o.T)} (${Math.floor((100 * tmin) / o.T)} %)`;
+      setTimeout(slice, 0);
+      return;
+    }
+    runs = jobs;
+    finish(o, P0, performance.now() - t0);
+  };
+  $("status").textContent = "Simulating…";
+  setTimeout(slice, 0);
+}
+function finish(o, P0, ms) {
+  let note = `${P0.N} agents, ${P0.graphName} graph, ${P0.p} coupled row${P0.p > 1 ? "s" : ""}; simulated in ${ms < 1000 ? Math.round(ms) + " ms" : fmt(ms / 1000) + " s"}.`;
   if (P0.key === "circle") note += " Here ∂gᵢ/∂xᵢ = 2xᵢ vanishes on the axes, where law (12)'s rank condition fails: a path crossing an axis gives a speed spike.";
+  if (o.onLiu && !P0.affine) note += " Liu et al. assume affine coupling; on this example their scheme runs outside that theory.";
   if (customStart) note += ` Start set by click at (${fmt(customStart[0])}, ${fmt(customStart[1])}).`;
   $("status").textContent = note;
+  $("prob").innerHTML = probHTML(P0);
   $("resetStart").hidden = !customStart;
   LAST = { o, P0 }; cursorT = o.T; draw(); table();
 }
-function series(field, tf) { return runs.map(r => ({ short: r.short, color: r.color, dash: r.dash, t: r.res.rec.t, y: r.res.rec[field].map(tf || (v => v)), div: r.res.sum.diverged })); }
+function series(field, tf) { return runs.map(r => ({ short: r.short, color: r.color, dash: r.dash, glyph: r.glyph, t: r.res.rec.t, y: r.res.rec[field].map(tf || (v => v)), div: r.res.sum.diverged })); }
+
+// ---------------------------------------------------------------- the problem being solved
+const vec = v => "(" + Array.from(v).map(x => fmt(x, 3)).join(", ") + ")";
+function probHTML(P) {
+  const fs = P.f(P.xstar), gb = new Float64Array(P.N * P.p); P.g(P.x0, gb);
+  let G0 = -Infinity; for (let j = 0; j < P.p; j++) { let s = 0; for (let i = 0; i < P.N; i++) s += gb[i * P.p + j]; G0 = Math.max(G0, s); }
+  const c = P.c2, q = "<sub>i</sub>", xi = "x" + q;
+  let f, fNote, g, gNote, opt, optNote;
+  if (c) {
+    f = `f(x) = ½(x₁ − ${fmt(c[0])})² + ½(x₂ − ${fmt(c[1])})²`;
+    fNote = `Agent i pulls its scalar x${q} toward its own target; c = (${fmt(c[0])}, ${fmt(c[1])}) lies outside the feasible set.`;
+    g = P.gText;
+    gNote = P.key === "two" ? `Split as g${q}(${xi}) = ${xi}, so Σ${q} g${q}(${xi}) ≤ 0.` : P.key === "circle" ? `Split as g${q}(${xi}) = ${xi}² − ½; ∂g${q}/∂${xi} = 2${xi} vanishes on the axes.` : `Split as g${q}(${xi}) = e<sup>x<sub>i</sub></sup> − 1.`;
+    opt = `x* = ${vec(P.xstar)}, f* = ${fmt(fs, 4)}`;
+    optNote = `Start x(0) = ${vec(P.x0)}, where f = ${fmt(P.f(P.x0), 4)} and g = ${fmt(G0, 3)}.`;
+  } else if (P.key === "res13") {
+    const w = P.w, w2 = w.reduce((a, b) => a + b * b, 0);
+    f = `f(x) = Σ${q} ½|${xi}|², ${xi} ∈ ℝ²`;
+    fNote = `${P.N} agents on a line; each would rather sit at 0.`;
+    g = `Σ${q} w${q} x<sub>i,1</sub> ≥ 5 and Σ${q} e<sup>−x<sub>i,2</sub></sup> ≤ 3`;
+    gNote = `Two rows, split as g<sub>i,1</sub> = 5/13 − w${q} x<sub>i,1</sub> and g<sub>i,2</sub> = e<sup>−x<sub>i,2</sub></sup> − 3/13, with w = (${w.map(v => v === 0.5 ? "½" : v).join(", ")}).`;
+    opt = `x<sub>i,1</sub>* = 5w${q}/${fmt(w2)}, x<sub>i,2</sub>* = ln(13/3) ≈ ${fmt(Math.log(13 / 3), 3)}, f* = ${fmt(fs, 4)}`;
+    optNote = `Start: Cortés' spread-out initial condition${$("ex").value === "r13c" ? " with x<sub>i,2</sub>(0) ≤ 3" : ""}; f = ${fmt(P.f(P.x0), 4)}, worst row g = ${fmt(G0, 3)}.`;
+  } else {
+    const k = P.kv;
+    f = `f(x) = Σ${q} ½k${q}|${xi} − c${q}|², ${xi} ∈ ℝ²`;
+    fNote = `${P.N} agents on a ${P.graphName} graph; weights k${q} from ${fmt(Math.min(...k))} to ${fmt(Math.max(...k))}, targets c${q} random${$("ex").value === "ring" ? " (the study's instance)" : ""}.`;
+    g = `Σ${q} a${q}<sup>⊤</sup>${xi} ≤ b, b = ${fmt(P.bv, 3)}`;
+    gNote = `Split as g${q}(${xi}) = a${q}<sup>⊤</sup>${xi} − b/${P.N}, with random directions a${q}, 0.5 ≤ |a${q}| ≤ 1.5.`;
+    opt = `${xi}* = c${q} − λ* a${q}/k${q}, λ* = ${fmt(P.lam, 3)}, f* = ${fmt(fs, 4)}`;
+    optNote = `Start inside the set: f = ${fmt(P.f(P.x0), 4)}, g = ${fmt(G0, 3)}.`;
+  }
+  return `<div><span>Cost, minimised</span><b>${f}</b><small>${fNote}</small></div>` +
+    `<div><span>Shared constraint</span><b>${g}</b><small>${gNote}</small></div>` +
+    `<div><span>Optimum</span><b>${opt}</b><small>${optNote}</small></div>`;
+}
 function draw() {
   if (!LAST) return;
   const { o, P0 } = LAST, two = P0.N === 2 && P0.n === 1;
+  const logT = timeAxis(o.T).log;
+  for (const b of document.querySelectorAll("#tscale button")) b.setAttribute("aria-pressed", String((b.dataset.s === "log") === logT));
   $("phaseBox").hidden = !two; $("viz").classList.toggle("flat", !two);
   if (two) drawPhase($("ph"), P0, o.T);
+  $("c1p").textContent = (costScale === "log" ? "|f(x(t)) − f*|" : "f(x(t)) − f*") + `, f* = ${fmt(P0.f(P0.xstar), 4)}: law (12), primal–dual and Liu et al. go to 0, SP-SGF to its ε-gap; the primal–dual dips below f* while it violates the constraint`;
   $("c2p").textContent = P0.p > 1 ? "largest row of Σᵢ gᵢ(xᵢ(t)); the shaded band above 0 is infeasible" : "g(x(t)) = Σᵢ gᵢ(xᵢ(t)); the shaded band above 0 is infeasible";
-  drawLine($("c1"), costScale === "log" ? { T: o.T, log: true, floor: 1e-14, series: series("gap", v => Math.max(v, 1e-14)) } : { T: o.T, log: false, series: series("gap") });
+  drawLine($("c1"), costScale === "log" ? { T: o.T, log: true, floor: 1e-14, series: series("gap", v => Math.max(Math.abs(v), 1e-14)) } : { T: o.T, log: false, series: series("gap") });
   drawLine($("c2"), { T: o.T, log: false, zeroBand: true, series: series("G") });
   drawLine($("c3"), { T: o.T, log: true, floor: 1e-6, series: series("speed") });
   drawLine($("c4"), { T: o.T, log: true, floor: 1e-12, series: series("dist") });
   setCursor(cursorT);
 }
+const METHODS = [["tc", "Law (12)"], ["sp", "SP-SGF"], ["pd", "Primal–dual"], ["liu", "Liu et al."]];
 function table() {
-  const get = k => runs.find(r => r.key === k)?.res.sum;
-  const tc = get("tc"), sp = get("sp");
+  const sums = METHODS.map(([k]) => runs.find(r => r.key === k)?.res.sum);
+  const fs = LAST.P0.f(LAST.P0.xstar);
   const rows = [
+    [`Final cost f(x) (f* = ${fmt(fs, 4)})`, s => fmt(s.finalGap + fs, 4)],
     ["Final gap f − f*", s => fmt(s.finalGap)],
     ["Final distance |x − x*|", s => fmt(s.finalDist)],
     ["Time to 1 % of initial distance", s => isNaN(s.t1pct) ? "not reached" : fmt(s.t1pct)],
@@ -997,15 +1295,17 @@ function table() {
     ["Messages per agent", s => s.msgs.toLocaleString()],
     ["Scalars per message", s => s.scalarsPerMsg],
     ["State per agent", s => s.stateDim],
-    ["Outcome", s => s.diverged ? `escaped at t = ${fmt(s.tEnd)}` : s.tEnd < LAST.o.T - 1e-9 ? "step cap reached" : "ran to the horizon", s => s.diverged]
+    ["Updates", s => s.iters != null ? `${s.iters.toLocaleString()} iterations, Δ = ${fmt(s.iterPeriod)}, γ = ${fmt(s.gamma)}` : "continuous"],
+    ["Outcome", s => s.failKind === "infeasible" ? `local problem infeasible at t = ${fmt(s.tEnd)}` : s.diverged ? `escaped at t = ${fmt(s.tEnd)}` : s.tEnd < LAST.o.T - 1e-9 ? "step cap reached" : "ran to the horizon", s => s.diverged]
   ];
+  $("tab").tHead.innerHTML = `<tr><th>At the end of the run</th>${METHODS.map(m => `<th>${esc(m[1])}</th>`).join("")}</tr>`;
   $("tab").tBodies[0].innerHTML = rows.map(([lab, f, bad]) => {
     const cell = s => s ? `<td${bad && bad(s) ? ' class="bad"' : ""}>${esc(f(s))}</td>` : "<td>off</td>";
-    return `<tr><td>${esc(lab)}</td>${cell(tc)}${cell(sp)}</tr>`;
+    return `<tr><td>${esc(lab)}</td>${sums.map(cell).join("")}</tr>`;
   }).join("");
 }
 let timer = null;
-function schedule() { syncLabels(); clearTimeout(timer); timer = setTimeout(run, 120); for (const b of document.querySelectorAll("#presets button")) b.setAttribute("aria-pressed", "false"); }
+function schedule() { syncLabels(); stopPlay(); runToken++; $("status").textContent = "Simulating…"; clearTimeout(timer); timer = setTimeout(run, 120); for (const b of document.querySelectorAll("#presets button")) b.setAttribute("aria-pressed", "false"); }
 
 $("presets").innerHTML = PRESETS.map(p => `<button type="button" data-id="${p.id}" aria-pressed="false">${esc(p.name)}</button>`).join("");
 $("presets").addEventListener("click", e => {
@@ -1023,24 +1323,48 @@ $("ph").addEventListener("click", ev => {
   else $("status").textContent = `(${fmt(u)}, ${fmt(v)}) is outside the feasible set; click inside the shaded region.`;
 });
 $("resetStart").addEventListener("click", () => { customStart = null; run(); });
+$("tscale").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  timeScale = b.dataset.s; draw();
+});
 document.querySelector(".seg").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   costScale = b.dataset.s;
   for (const x of document.querySelectorAll(".seg button")) x.setAttribute("aria-pressed", String(x === b));
   draw();
 });
-$("tcur").addEventListener("input", () => { if (playing) stopPlay(); if (LAST) setCursor((+$("tcur").value / 1000) * LAST.o.T); });
+$("tcur").addEventListener("input", () => { if (playing) stopPlay(); if (LAST) setCursor(timeAxis(LAST.o.T).time(+$("tcur").value / 1000)); });
 $("play").addEventListener("click", () => playing ? stopPlay() : startPlay());
 $("find").innerHTML = FIND.map(f => `<div><b>${esc(f.big)}</b>${esc(f.text)}</div>`).join("");
 const ro = new ResizeObserver(() => draw());
 ro.observe($("viz"));
-const recolor = () => { if (LAST) { for (const r of runs) r.color = css(r.key === "tc" ? "--tc" : "--sp"); draw(); } };
+const recolor = () => { if (LAST) { for (const r of runs) r.color = css("--" + r.key); draw(); } };
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", recolor);
 new MutationObserver(recolor).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-setState(PRESETS[0].s);
-document.querySelector('#presets button').setAttribute("aria-pressed", "true");
-run();
+// keep the viewer's settings when a new version of the page reloads it
+const snap = () => ({
+  c: Object.fromEntries([...document.querySelectorAll("#ctl input, #ctl select")].map(e => [e.id, e.type === "checkbox" ? e.checked : e.value])),
+  cs: customStart, ts: timeScale, ks: costScale
+});
+window.claude?.hot?.snapshot?.(snap);
+function start(d) {
+  if (d && d.c) {
+    for (const [id, v] of Object.entries(d.c)) { const e = $(id); if (!e) continue; if (e.type === "checkbox") e.checked = !!v; else e.value = v; }
+    customStart = Array.isArray(d.cs) ? d.cs : null;
+    timeScale = d.ts || "auto"; costScale = d.ks || "log";
+    for (const x of document.querySelectorAll(".seg:not(#tscale) button")) x.setAttribute("aria-pressed", String(x.dataset.s === costScale));
+    syncLabels(); run();
+  } else {
+    setState(PRESETS[0].s);
+    document.querySelector("#presets button").setAttribute("aria-pressed", "true");
+    run();
+  }
+}
+const hot = window.claude?.hot;
+hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 }
 </script>
+</body>
+</html>
 
 </body></html>
