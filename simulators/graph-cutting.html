@@ -80,6 +80,16 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .result dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 8px 0 0; font-size: 14.5px; }
 .result dt { color: var(--muted); }
 .result dd { margin: 0; }
+.result .which { margin: 0; color: var(--muted); }
+.result .presets { margin-top: 10px; }
+#cases { margin-top: 12px; }
+#cases .hint { margin: 0; }
+.scale { display: block; width: 100%; max-width: 300px; height: auto; margin: 12px 0 2px; }
+.scale .ax { stroke: var(--rule); stroke-width: 1; }
+.scale .band { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1; }
+.scale .lab { font: 500 12px var(--sans); fill: var(--ink); }
+.scale .mk.tree { fill: var(--kept); }
+.scale .mk.opt { fill: var(--accent); }
 
 .stage { padding: 14px 16px 16px; min-width: 0; }
 .stage-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
@@ -125,10 +135,11 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 </head>
 <body>
 <a href="../simulators.html" style="position:fixed;left:12px;bottom:12px;z-index:2147483647;font:500 13px/1 system-ui,sans-serif;padding:8px 12px;border-radius:999px;background:rgba(20,30,45,.85);color:#fff;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25)">&larr; All simulators</a>
+<a href="../simulators.html" style="position:fixed;left:12px;bottom:12px;z-index:2147483647;font:500 13px/1 system-ui,sans-serif;padding:8px 12px;border-radius:999px;background:rgba(20,30,45,.85);color:#fff;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25)">&larr; All simulators</a>
 <div class="wrap">
   <header>
     <h1>Steering opinions by cutting links</h1>
-    <p class="lede">Each agent holds an opinion +1, 0 or −1 and, at every step, takes the sign of its own opinion weighted by the self-confidence <em>λ</em> plus the opinions of its neighbors. The controller cannot change opinions: it can only remove links, step by step. Pick a network, click agents to set their initial opinions, and follow how the network is steered to consensus on +1.</p>
+    <p class="lede">Each agent holds an opinion +1, 0 or −1 and, at every step, takes the sign of its own opinion weighted by the self-confidence <em>λ</em> plus the opinions of its neighbors. The controller cannot change opinions: it can only remove links, step by step. Pick a network, click agents to set their initial opinions, and follow how the network is steered to consensus on +1. The panel on the left compares the time of this schedule with the lower and upper bounds of the paper and, for the stored examples and for very small networks, with the true minimum time.</p>
   </header>
 
   <div class="layout">
@@ -153,6 +164,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
           <button class="btn" id="randpairs" type="button">Place random seed pairs</button>
           <input class="inline-num" type="number" id="kpairs" min="1" max="100" value="2" aria-label="Number of random seed pairs">
         </div>
+        <div id="cases" hidden></div>
       </section>
       <section class="step">
         <h2><span class="num">3</span>Self-confidence <span class="math">λ</span></h2>
@@ -281,7 +293,7 @@ function simulate(G, x0, steps, lam) {
 }
 const allPositive = x => x.every(v => v === 1);
 
-// ------------------------------------------------------------------- feasibility (Theorems 1, 2, Corollary 1)
+// ------------------------------------------------------------------- feasibility (Theorems 1 and 2)
 function checkLow(G, x) {             // 0 < lambda < 1
   const { list } = components(G);
   for (const C of list) {
@@ -312,7 +324,7 @@ function checkOne(G, x) {             // lambda = 1
   return { ok: true };
 }
 
-// ------------------------------------------------------------------- lambda < 1: Theorem 3 on a BFS forest
+// ------------------------------------------------------------------- lambda < 1: leapfrog schedule of Proposition 3 on a BFS forest (Theorem 4)
 function controlLow(G, x0) {
   let roots = []; for (let i = 0; i < G.n; i++) if (x0[i] === 1) roots.push(i);
   let dist, order, par, tid, members, dropped = 0;
@@ -356,8 +368,9 @@ function controlLow(G, x0) {
   return { steps: steps.map(s => [...s]), roots, dropped };
 }
 
-// ------------------------------------------------------------------- lambda = 1: relay / doubling on a BFS forest
+// ------------------------------------------------------------------- lambda = 1: relay / doubling on a BFS forest (Theorem 5, Proposition 5)
 const delta = m => (m === 1 ? 2 : m === 2 ? 3 : 4);
+const clog2 = k => 32 - Math.clz32(k - 1);              // ceil(log2(k)) for an integer k >= 1
 function Rof(vals) {
   vals = vals.slice().sort((a, b) => b - a); const k = vals.length;
   if (!k) return 0;
@@ -365,14 +378,28 @@ function Rof(vals) {
 }
 function Fof(vals) {
   vals = vals.slice().sort((a, b) => b - a);
-  return vals.length ? Math.max(...vals.map((x, i) => 2 * Math.ceil(Math.log2(i + 2)) + x)) : 0;
+  return vals.length ? Math.max(...vals.map((x, i) => 2 * clog2(i + 2) + x)) : 0;
 }
-// forest grown from vertex-disjoint pairs; returns par (par[s]=r, par[r]=s), tree id, BFS order
-function pairForest(G, pairs, balanced) {
-  const src = pairs.flat();
-  const { dist, order } = multiBFS(G, src);
-  const par = new Array(G.n).fill(-1), tid = new Array(G.n).fill(-1);
-  pairs.forEach(([s, r], i) => { par[s] = r; par[r] = s; tid[s] = tid[r] = i; });
+// positive agents that have a positive neighbor: the set P2 of the paper
+function positivePairs(G, x, inC) {
+  const out = [];
+  for (let i = 0; i < G.n; i++) if (x[i] === 1 && (!inC || inC.has(i)) && G.adj[i].some(o => x[o.v] === 1)) out.push(i);
+  return out;
+}
+// BFS forest grown from the roots (the set P2). The parent of a root is another root next to it,
+// and gid numbers the groups of adjacent roots, which are scheduled together.
+function rootForest(G, roots, balanced) {
+  const isRoot = new Set(roots);
+  const { dist, order } = multiBFS(G, roots);
+  const par = new Array(G.n).fill(-1), gid = new Array(G.n).fill(-1);
+  let groups = 0;
+  for (const s of roots) {
+    if (gid[s] >= 0) continue;
+    const stack = [s]; gid[s] = groups;
+    while (stack.length) { const u = stack.pop(); for (const { v } of G.adj[u]) if (isRoot.has(v) && gid[v] < 0) { gid[v] = groups; stack.push(v); } }
+    groups++;
+  }
+  for (const s of roots) { let best = -1; for (const { v } of G.adj[s]) if (isRoot.has(v) && (best < 0 || v < best)) best = v; par[s] = best; }
   if (!balanced) {
     for (const v of order) {
       if (dist[v] === 0) continue;
@@ -380,7 +407,7 @@ function pairForest(G, pairs, balanced) {
       for (const { v: u } of G.adj[v]) if (dist[u] === dist[v] - 1 && (best < 0 || u < best)) best = u;
       par[v] = best;
     }
-  } else {
+  } else {                                               // parents chosen bottom-up to keep R small
     const M = Math.max(...order.map(v => dist[v]));
     const layer = Array.from({ length: M + 1 }, () => []);
     for (const v of order) layer[dist[v]].push(v);
@@ -398,34 +425,35 @@ function pairForest(G, pairs, balanced) {
       for (const u of layer[k - 1]) R[u] = Rof(ch[u].map(c => R[c]));
     }
   }
-  for (const v of order) if (dist[v] > 0) tid[v] = tid[par[v]];
-  return { par, tid, order };
+  for (const v of order) if (dist[v] > 0) gid[v] = gid[par[v]];
+  return { par, gid, order, groups, isRoot, depth: Math.max(...order.map(v => dist[v])) };
 }
-// schedule for one tree rooted at the pair (s, r); returns {T, steps: Map t -> [edge ids]}
-function treeSchedule(G, s, r, verts, par, kind) {
-  const inT = new Set(verts), ch = new Map(verts.map(v => [v, []]));
-  for (const v of verts) if (v !== s && v !== r) ch.get(par[v]).push(v);
-  // bottom-up recursion in reverse BFS order (verts is in BFS order)
-  const Q = new Map();
+// schedule for one group of trees; verts in BFS order, all its roots start at time 0;
+// returns {T, steps: Map t -> Set of edge ids}
+function groupSchedule(G, isRoot, verts, par, kind) {
+  const ch = new Map(verts.map(v => [v, []]));
+  for (const v of verts) if (!isRoot.has(v)) ch.get(par[v]).push(v);
+  const Q = new Map();                                   // bottom-up recursion (10) of the paper
   for (let i = verts.length - 1; i >= 0; i--) {
     const u = verts[i], vals = ch.get(u).map(c => Q.get(c));
     Q.set(u, kind === 'R' ? Rof(vals) : Fof(vals));
   }
-  const sigma = new Map([[s, 0], [r, 0]]), steps = new Map();
+  const sigma = new Map(), steps = new Map();
+  for (const v of verts) if (isRoot.has(v)) sigma.set(v, 0);
   const add = (t, a, b) => { if (!steps.has(t)) steps.set(t, new Set()); steps.get(t).add(edgeId(G, a, b)); };
   for (const u of verts) {
     const cs = ch.get(u).slice().sort((a, b) => Q.get(b) - Q.get(a)), k = cs.length;
     if (!k) continue;
     const t0 = sigma.get(u), p = par[u];
-    if (kind === 'R') {
+    if (kind === 'R') {                                  // relay procedure (Table I)
       cs.forEach((c, m) => sigma.set(c, t0 + (k <= 4 ? delta(m + 1) : 5)));
       add(t0, u, p); add(t0, u, cs[0]);
       add(t0 + 1, u, p); cs.slice(0, 2).forEach(c => add(t0 + 1, u, c));
       add(t0 + 2, u, p); cs.forEach(c => add(t0 + 2, u, c));
       if (k <= 4) cs.slice(2, 4).forEach(c => add(t0 + 3, u, c));
       else { cs.slice(0, 2).forEach(c => add(t0 + 3, u, c)); cs.forEach(c => add(t0 + 4, u, c)); }
-    } else {
-      cs.forEach((c, m) => sigma.set(c, t0 + 2 * Math.ceil(Math.log2(m + 2))));
+    } else {                                             // doubling procedure
+      cs.forEach((c, m) => sigma.set(c, t0 + 2 * clog2(m + 2)));
       for (let l = 1; 2 ** (l - 1) <= k; l++) {
         const upto = Math.min(k, 2 ** l - 1);
         for (const t of [t0 + 2 * l - 2, t0 + 2 * l - 1]) { add(t, u, p); cs.slice(0, upto).forEach(c => add(t, u, c)); }
@@ -434,11 +462,28 @@ function treeSchedule(G, s, r, verts, par, kind) {
   }
   return { T: Math.max(...verts.map(v => sigma.get(v))), steps };
 }
+// tree method from a state with adjacent positive agents: best of the two forests, relay or doubling per group
+function forestOne(G, roots) {
+  let best = null;
+  for (const balanced of [false, true]) {
+    const F = rootForest(G, roots, balanced);
+    const byGroup = Array.from({ length: F.groups }, () => []);
+    for (const v of F.order) byGroup[F.gid[v]].push(v);
+    let T = 0; const sch = [];
+    for (const verts of byGroup) {
+      const R = groupSchedule(G, F.isRoot, verts, F.par, 'R'), D = groupSchedule(G, F.isRoot, verts, F.par, 'F');
+      const pick = R.T <= D.T ? { ...R, kind: 'relay' } : { ...D, kind: 'doubling' };
+      sch.push(pick); T = Math.max(T, pick.T);
+    }
+    if (!best || T < best.T) best = { T, sch, balanced, depth: F.depth, groups: F.groups };
+  }
+  return best;
+}
 function controlOne(G, x0) {
   const { list } = components(G);
   const steps = []; const add = (t, e) => { while (steps.length <= t) steps.push(new Set()); steps[t].add(e); };
   const phases = [];
-  let preLen = 0;
+  let preLen = 0, upper = 0;
   for (const C of list) {
     if (C.length === 1) continue;
     const inC = new Set(C);
@@ -455,26 +500,14 @@ function controlOne(G, x0) {
     pre.forEach((K, t) => K.forEach(e => add(t, e)));
     preLen = Math.max(preLen, pre.length);
     const x1 = simulate(G, x0, pre, 1).pop();
-    const used = new Set(), pairs = [];                   // vertex-disjoint positive pairs (greedy matching)
-    for (const [u, v] of G.edges) if (inC.has(u) && x1[u] === 1 && x1[v] === 1 && !used.has(u) && !used.has(v)) { pairs.push([u, v]); used.add(u); used.add(v); }
-    let best = null;
-    for (const balanced of [false, true]) {
-      const { par, tid, order } = pairForest(G, pairs, balanced);
-      const byTree = pairs.map(() => []);
-      for (const v of order) byTree[tid[v]].push(v);
-      let T = 0; const sch = [];
-      pairs.forEach(([s, r], i) => {
-        const R = treeSchedule(G, s, r, byTree[i], par, 'R'), F = treeSchedule(G, s, r, byTree[i], par, 'F');
-        const pick = R.T <= F.T ? { ...R, kind: 'relay' } : { ...F, kind: 'doubling' };
-        sch.push(pick); T = Math.max(T, pick.T);
-      });
-      if (!best || T < best.T) best = { T, sch, balanced };
-    }
+    const roots = positivePairs(G, x1, inC);              // the set P2 after the first phase
+    const best = forestOne(G, roots);
     for (const sc of best.sch) for (const [t, K] of sc.steps) for (const e of K) add(pre.length + t, e);
-    phases.push({ pre: pre.length, forest: best.T, balanced: best.balanced, pairs: pairs.length,
-                  kinds: best.sch.map(s => s.kind) });
+    upper = Math.max(upper, pre.length + 5 * best.depth); // Theorem 5, after the first phase if there is one
+    phases.push({ pre: pre.length, forest: best.T, balanced: best.balanced, roots: roots.length, groups: best.groups,
+                  depth: best.depth, kinds: best.sch.map(s => s.kind) });
   }
-  return { steps: steps.map(s => [...s]), preLen, phases };
+  return { steps: steps.map(s => [...s]), preLen, phases, upperBound: upper };
 }
 
 // ------------------------------------------------------------------- lambda > 1: bootstrap closure, several agents per step
@@ -515,7 +548,7 @@ function computeControl(G, x0, lam) {
     const chk = checkLow(G, x0);
     if (!chk.ok) return { ...base, feasible: false, regime: 'low', check: chk };
     const res = controlLow(G, x0);
-    return finish(G, x0, lam, { ...base, regime: 'low', ...res });
+    return finish(G, x0, lam, { ...base, regime: 'low', upperBound: lb + 4, ...res });   // Theorem 4
   }
   if (Math.abs(lam - 1) < 1e-12) {
     const chk = checkOne(G, x0);
@@ -538,7 +571,50 @@ function finish(G, x0, lam, out) {
   return { ...out, feasible: true, steps: out.steps.slice(0, T), states: X.slice(0, T + 1), T };
 }
 
-if (typeof module !== 'undefined') module.exports = { makeGraph, giantComponent, computeControl, simulate, stepState, mulberry32, lowerBound, components, checkLow, checkOne, controlHigh };
+// ------------------------------------------------------------------- minimum time by exhaustive search (very small networks)
+// Breadth-first search over the states reachable from x0, trying every set of kept links at every step.
+// Returns {T, steps}, {T: Infinity} when consensus cannot be reached, or null when the network is too large.
+function exactSearch(G, x0, lam, cap = 6e6) {
+  const n = G.n, m = G.edges.length;
+  if (Math.pow(3, n) * Math.pow(2, m) > cap) return null;
+  if (allPositive(x0)) return { T: 0, steps: [] };
+  const pow = [1]; for (let i = 1; i < n; i++) pow.push(pow[i - 1] * 3);
+  const code = x => { let c = 0; for (let i = 0; i < n; i++) c += (x[i] + 1) * pow[i]; return c; };
+  const total = pow[n - 1] * 3, target = total - 1;
+  const bits = k => { let c = 0; while (k) { k &= k - 1; c++; } return c; };
+  const masks = Array.from({ length: 1 << m }, (_, i) => i).sort((a, b) => bits(a) - bits(b) || a - b);   // few kept links first
+  const eu = G.edges.map(e => e[0]), ev = G.edges.map(e => e[1]);
+  const from = new Int32Array(total).fill(-1), via = new Int32Array(total);
+  const start = code(x0); from[start] = start;
+  let frontier = [x0.slice()];
+  const s = new Float64Array(n);
+  for (let T = 1; frontier.length; T++) {
+    const next = [];
+    for (const x of frontier) {
+      const cx = code(x);
+      for (const mask of masks) {
+        for (let i = 0; i < n; i++) s[i] = lam * x[i];
+        for (let e = 0; e < m; e++) if (mask >> e & 1) { s[eu[e]] += x[ev[e]]; s[ev[e]] += x[eu[e]]; }
+        let c = 0;
+        for (let i = 0; i < n; i++) c += (s[i] > 1e-9 ? 2 : s[i] < -1e-9 ? 0 : 1) * pow[i];
+        if (from[c] >= 0) continue;
+        from[c] = cx; via[c] = mask;
+        if (c === target) {
+          const steps = [];
+          for (let k = c; k !== start; k = from[k]) steps.unshift(G.edges.map((_, e) => e).filter(e => via[k] >> e & 1));
+          return { T, steps };
+        }
+        const y = new Array(n);
+        for (let i = 0; i < n; i++) y[i] = s[i] > 1e-9 ? 1 : s[i] < -1e-9 ? -1 : 0;
+        next.push(y);
+      }
+    }
+    frontier = next;
+  }
+  return { T: Infinity, steps: null };
+}
+
+if (typeof module !== 'undefined') module.exports = { makeGraph, giantComponent, computeControl, simulate, stepState, mulberry32, lowerBound, components, checkLow, checkOne, controlHigh, exactSearch };
 
 // ===================================================================== graph presets and layouts
 function circlePos(n, start = -Math.PI / 2) {
@@ -665,11 +741,25 @@ const PRESETS = [
     } },
 ];
 
-if (typeof module !== 'undefined') module.exports = { PRESETS, forceLayout, treeLayout, circlePos };
+// ------------------------------------------------------------------- examples of the paper: stored graphs, cases and optimal schedules
+// One 40-agent graph per family of the numerical section. For each case, T is the minimum time certified by a
+// constraint solver and opt an optimal schedule (one hexadecimal word per step: digit d holds links 4d .. 4d+3).
+const PAPER = /*PAPER_DATA*/[{"id":"paper-lattice","name":"5 × 8 lattice","n":40,"edges":[0,1,0,8,1,2,1,9,2,3,2,10,3,4,3,11,4,5,4,12,5,6,5,13,6,7,6,14,7,15,8,9,8,16,9,10,9,17,10,11,10,18,11,12,11,19,12,13,12,20,13,14,13,21,14,15,14,22,15,23,16,17,16,24,17,18,17,25,18,19,18,26,19,20,19,27,20,21,20,28,21,22,21,29,22,23,22,30,23,31,24,25,24,32,25,26,25,33,26,27,26,34,27,28,27,35,28,29,28,36,29,30,29,37,30,31,30,38,31,39,32,33,33,34,34,35,35,36,36,37,37,38,38,39],"layout":"pos","pos":[[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[0,1],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[0,2],[1,2],[2,2],[3,2],[4,2],[5,2],[6,2],[7,2],[0,3],[1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[7,3],[0,4],[1,4],[2,4],[3,4],[4,4],[5,4],[6,4],[7,4]],"cases":[{"label":"λ = ½ · 1 seed","lam":0.5,"seeds":[6],"T":10,"lb":10,"opt":["00430000000000000","000200a1000000000","0090080100c000000","04200200008008600","09008000002002504","4200a500080006002","90080000c20004081","00000000900800000","00004004000a40000","000000080004000e0"]},{"label":"λ = ½ · 2 seeds","lam":0.5,"seeds":[17,26],"T":8,"lb":8,"opt":["00000000800860000","00004004700a10000","80005508630480000","9a0080000c0002000","0c000200003008000","0000004100a085300","0082002000c000400","00410002000100800"]},{"label":"λ = ½ · 3 seeds","lam":0.5,"seeds":[5,19,39],"T":5,"lb":5,"opt":["00800400430000000","00800960d00000804","0a02c0a53c2100a00","0020182c000856100","a00c0006100100070"]},{"label":"λ = 1 · 1 pair","lam":1.0,"seeds":[27,28],"T":10,"lb":6,"opt":["000000000a0080000","000000000a00a2000","000004104f0025000","00000410840006000","00008a00903809001","00000140901848000","0820e821208200480","828a60a5004200500","80aa0084000650604","ba451080004410204"]},{"label":"λ = 1 · 2 pairs","lam":1.0,"seeds":[22,23,29,30],"T":13,"lb":8,"opt":["00000002007008200","0000004104300a500","00000000040002000","00000003090080000","00040000010084100","00000450430020000","00820430400022001","00208300800821200","0a00a180100800802","02222000200a40204","c2104004000200000","910c0008000610000","10001000000450080"]}]},{"id":"paper-small-world","name":"Small world (Watts–Strogatz)","n":40,"edges":[0,1,0,2,0,38,0,39,1,2,1,3,1,39,2,3,2,4,2,28,3,4,3,5,4,5,4,6,5,6,5,18,6,7,6,8,7,8,7,9,7,31,8,9,8,10,8,22,9,10,9,11,10,11,10,12,11,12,11,13,12,13,12,14,13,14,13,15,13,22,14,15,14,16,15,16,15,17,15,26,16,17,16,18,17,18,17,19,18,19,18,20,19,20,19,21,20,21,20,22,21,22,21,23,23,24,23,25,24,25,24,26,25,26,25,27,26,27,27,28,27,29,28,30,29,30,29,31,30,31,30,32,31,32,32,33,32,34,33,34,33,35,34,35,34,36,35,36,35,37,36,37,36,38,37,38,37,39,38,39],"layout":"circle","cases":[{"label":"λ = ½ · 1 seed","lam":0.5,"seeds":[5],"T":5,"lb":5,"opt":["008c0000000000000000","0a0a3000004100000000","05206f00048800000000","800041b0aa000082400c","a8000000048d886ae143"]},{"label":"λ = ½ · 2 seeds","lam":0.5,"seeds":[19,24],"T":7,"lb":7,"opt":["00000000000d0d000000","00080000086830300000","008d0000230008c00000","0253200a100000830000","250000a10000000c2000","c000010000000000e104","00000000000000000610"]},{"label":"λ = ½ · 3 seeds","lam":0.5,"seeds":[3,30,39],"T":5,"lb":5,"opt":["8c800000000000000004","008d00000000000630c6","00080100006300090c40","0000b000051c20c20000","00000628a00298600030"]},{"label":"λ = 1 · 1 pair","lam":1.0,"seeds":[27,29],"T":9,"lb":5,"opt":["00000000000000490000","00000000000000cd0000","00000100080000ec0000","00200100080000227000","002041000c000210e100","202051002c0002008100","2120e400a48086000610","78063e0432c081000410","96140074428d100000e1"]},{"label":"λ = 1 · 2 pairs","lam":1.0,"seeds":[3,5,9,11],"T":8,"lb":4,"opt":["02888022000000000000","0a898002000000000000","0e0c8303200200000000","15204104200200000000","24200149680310004004","c030200088011080400c","000000400a888848c0c7","000000000180c8fad151"]}]},{"id":"paper-geometric","name":"Random geometric graph","n":39,"edges":[0,8,0,20,0,34,0,38,1,2,1,17,1,35,2,17,2,21,2,25,2,35,2,36,3,7,3,10,3,18,3,24,3,28,3,38,4,15,4,16,4,21,4,25,4,36,5,19,5,23,5,26,5,27,5,31,6,35,7,19,7,24,7,26,7,27,7,31,7,33,8,20,8,34,9,11,9,12,9,14,9,21,9,25,9,29,9,36,9,37,10,18,10,20,10,38,11,12,11,14,11,29,11,34,11,36,11,37,12,14,12,29,12,34,12,36,12,37,13,23,13,26,13,27,13,30,13,32,14,28,14,29,14,34,14,37,15,16,15,21,15,25,15,36,16,21,16,25,16,36,17,21,17,35,18,20,18,24,18,28,18,38,19,26,19,27,19,31,19,33,20,34,20,38,21,25,21,35,21,36,21,37,22,29,22,34,23,26,23,27,23,30,23,32,24,28,24,31,25,36,25,37,26,27,26,31,26,32,27,31,27,32,29,34,29,37,34,37,36,37],"layout":"pos","pos":[[0.875,0.545],[0.234,0.498],[0.346,0.665],[0.62,0.343],[0.345,0.944],[0.299,0.0],[0.025,0.771],[0.443,0.206],[0.944,0.667],[0.566,0.819],[0.782,0.297],[0.66,0.824],[0.626,0.846],[0.09,0.152],[0.64,0.704],[0.317,0.971],[0.317,0.941],[0.252,0.613],[0.677,0.39],[0.4,0.159],[0.854,0.479],[0.386,0.739],[0.892,0.929],[0.173,0.032],[0.551,0.404],[0.37,0.878],[0.328,0.202],[0.3,0.15],[0.597,0.524],[0.736,0.845],[0.048,0.004],[0.413,0.205],[0.13,0.265],[0.582,0.022],[0.792,0.707],[0.193,0.64],[0.437,0.872],[0.598,0.815],[0.838,0.363]],"cases":[{"label":"λ = ½ · 1 seed","lam":0.5,"seeds":[36],"T":8,"lb":8,"opt":["0080040000800100084000208000","011000000000a200000000100000","0000000000000000100000000000","4000100001008010000002010040","0007200000000000000000000000","0000000e70000000000000000000","08440041100000022004000420a1","0000000000000005000000000282"]},{"label":"λ = ½ · 2 seeds","lam":0.5,"seeds":[13,22],"T":5,"lb":5,"opt":["000000000000000d000000010000","4000002801000001400022030641","0001000840000240000000400101","001f310000100000029000500000","0142000102140100000000000000"]},{"label":"λ = ½ · 3 seeds","lam":0.5,"seeds":[2,5,33],"T":4,"lb":4,"opt":["08c0000040000000000000000000","0281040150800100084100200000","000e30000000f302000040040230","80080000210c102c00000080c060"]},{"label":"λ = 1 · 1 pair","lam":1.0,"seeds":[0,38],"T":10,"lb":5,"opt":["c000200000000000000000000000","e000200000000000000004000000","5001200000008000000212000001","000d000000008010400400010041","0003000c10004300000000004002","008004080080820008400060c000","0010018060000001000880500602","1110100000480001008000340a00","0000000100000005800420140101","0100002140000400049000091000"]},{"label":"λ = 1 · 2 pairs","lam":1.0,"seeds":[7,12,31,34],"T":7,"lb":4,"opt":["4000000035009860400002010051","0001008010000002000080c044c2","0081044c00000022084000208000","001128a042000000020000510802","004b100000000800000402000800","214211010100002c001208001000","0400008140002004008110120000"]}]},{"id":"paper-erdos-renyi","name":"Erdős–Rényi graph","n":40,"edges":[0,9,0,12,0,16,0,21,0,29,1,10,1,16,1,28,2,8,2,12,2,17,2,24,2,28,3,13,3,26,3,39,4,6,4,11,4,14,4,17,4,26,4,29,4,34,5,8,5,11,5,25,6,21,6,25,6,33,6,35,6,39,7,15,7,19,7,23,7,37,8,9,8,11,8,29,9,12,9,15,9,19,9,24,9,29,10,11,10,24,10,27,11,19,11,24,12,19,12,20,12,21,12,22,12,25,13,14,13,36,14,18,14,30,15,36,15,39,16,17,17,21,17,24,17,30,17,38,18,30,18,34,18,36,18,38,19,28,20,21,21,24,21,30,21,38,22,35,23,26,25,26,25,29,25,30,25,32,26,36,27,35,30,38,31,34,31,36,33,36],"layout":"force","cases":[{"label":"λ = ½ · 1 seed","lam":0.5,"seeds":[33],"T":5,"lb":5,"opt":["0000000100000000000001","000010c200000420400081","80000048080040600c1000","0020e76af0210100000010","c204200010849000038400"]},{"label":"λ = ½ · 2 seeds","lam":0.5,"seeds":[7,39],"T":4,"lb":4,"opt":["0000000870000000000000","0000000410041060010000","202020100588f500400881","c8455522000b20000a9d00"]},{"label":"λ = ½ · 3 seeds","lam":0.5,"seeds":[5,7,29],"T":3,"lb":3,"opt":["0100021872400000000100","9000d42800a40160018700","028820470c838291129880"]},{"label":"λ = 1 · 1 pair","lam":1.0,"seeds":[10,27],"T":9,"lb":4,"opt":["0000000000030000000010","0000000000830000000010","0200000200810000040010","00002002008c0002040000","0000100300244001042000","0080f59111244086002000","828045801c002009080000","240407055100021011c441","080400244a000200224c60"]},{"label":"λ = 1 · 2 pairs","lam":1.0,"seeds":[0,9,10,11],"T":5,"lb":3,"opt":["e10020108dfe0000000000","00000a0093a11100040100","012027e01802f1020d8300","8204450978020070199e10","48058c804000ae70004cf1"]}]},{"id":"paper-scale-free","name":"Scale-free (Barabási–Albert)","n":40,"edges":[0,1,0,2,0,3,0,4,0,5,0,6,0,7,0,8,0,10,0,12,0,13,0,16,0,19,0,20,0,25,0,28,0,32,0,35,0,36,0,37,1,3,1,5,1,6,1,8,1,9,1,11,1,12,1,14,1,15,1,16,1,18,1,22,1,23,1,27,1,28,1,31,1,33,1,34,1,37,2,4,2,13,2,15,2,27,2,29,3,35,4,21,5,14,5,24,6,7,6,10,6,17,6,30,7,9,7,17,7,20,7,34,8,11,8,24,9,26,9,31,11,23,14,21,14,22,14,36,15,19,15,30,15,39,16,18,16,26,16,33,22,32,23,25,23,29,25,38,28,38,30,39],"layout":"force","cases":[{"label":"λ = ½ · 1 seed","lam":0.5,"seeds":[4],"T":3,"lb":3,"opt":["8000000008020000000","5ffff00008e00000000","10000f2ff344d120414"]},{"label":"λ = ½ · 2 seeds","lam":0.5,"seeds":[8,17],"T":3,"lb":3,"opt":["0800080000000000000","ec5776eff7000000000","00010004000c9102d93"]},{"label":"λ = ½ · 3 seeds","lam":0.5,"seeds":[16,37,39],"T":3,"lb":3,"opt":["0080000200000000010","e4f77ebdf3000000000","000040200000923a083"]},{"label":"λ = 1 · 1 pair","lam":1.0,"seeds":[6,17],"T":6,"lb":3,"opt":["0000040000004200000","000004000000d000000","14000beff700b000000","9798040000000400200","e0457a5af42c000021c","11000024189f0d0a1fd"]},{"label":"λ = 1 · 2 pairs","lam":1.0,"seeds":[8,9,24,31],"T":5,"lb":3,"opt":["08000010800800a0000","10000a9190000110000","e2fffc91d2000140000","1800098f71209a02405","8024b02800d0e40ad34"]}]}];
+for (const P of PAPER) {
+  PRESETS.push({ id: P.id, name: P.name, params: [], paper: true, cases: P.cases, lam: P.cases[0].lam, seeds: P.cases[0].seeds,
+    build: () => {
+      const E = []; for (let i = 0; i < P.edges.length; i += 2) E.push([P.edges[i], P.edges[i + 1]]);
+      const pos = P.layout === 'pos' ? P.pos.map(([x, y]) => ({ x, y })) : P.layout === 'circle' ? circlePos(P.n) : forceLayout(P.n, E, mulberry32(2026));
+      return makeGraph(P.n, E, pos);
+    } });
+}
+
+if (typeof module !== 'undefined') module.exports = { PRESETS, PAPER, forceLayout, treeLayout, circlePos };
 
 // ===================================================================== interface
 const $ = id => document.getElementById(id);
-const S = { preset: null, params: {}, G: null, geom: null, x0: null, lam: 1, res: null, t: 0, timer: null, seed: 1 };
+const S = { preset: null, params: {}, G: null, geom: null, x0: null, lam: 1, res: null, t: 0, timer: null, seed: 1,
+            caseIdx: null, opt: null, exact: null, show: 'tree' };
 const MINUS = '\u2212';
 const fmtOp = v => (v === 1 ? '+1' : v === 0 ? '0' : MINUS + '1');
 const plural = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
@@ -726,7 +816,9 @@ function defaultOpinions() {
 function selectPreset(id, first) {
   S.preset = PRESETS.find(p => p.id === id);
   S.params = {}; S.preset.params.forEach(p => { S.params[p.k] = p.def; });
-  if (first) setLam(S.preset.lam, false);
+  S.caseIdx = S.preset.cases ? 0 : null; S.show = 'tree';
+  if (S.preset.cases) setLam(S.preset.cases[0].lam, false);
+  else if (first) setLam(S.preset.lam, false);
   renderParams(); build(true);
 }
 function renderParams() {
@@ -746,18 +838,18 @@ function renderParams() {
 function build(resetOpinions) {
   S.G = S.preset.build(S.params, mulberry32(S.seed * 7919 + 13));
   S.geom = geometry(S.G);
-  if (resetOpinions || !S.x0 || S.x0.length !== S.G.n) S.x0 = defaultOpinions();
+  if (resetOpinions || !S.x0 || S.x0.length !== S.G.n) S.x0 = S.caseIdx != null ? caseState(S.preset.cases[S.caseIdx]) : defaultOpinions();
   recompute();
 }
 function setLam(v, run = true) {
   v = Math.round(Math.max(0.05, Math.min(10, +v || 1)) * 100) / 100;
   S.lam = v; $('lam').value = Math.min(4, v); $('lamnum').value = v;
-  document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(+c.dataset.lam === v)));
+  document.querySelectorAll('.chip[data-lam]').forEach(c => c.setAttribute('aria-pressed', String(+c.dataset.lam === v)));
   $('regime').textContent = v < 1
-    ? 'Low confidence: the schedule of Theorem 3 runs on a spanning forest grown from the positive agents.'
+    ? 'Low confidence: the leapfrog schedule of Proposition 3 runs on a spanning forest grown from the positive agents (Theorem 4).'
     : v === 1
-      ? 'Regular agents: the relay or doubling procedure of Theorem 4 runs on a spanning forest grown from pairs of adjacent positive agents.'
-      : 'High confidence: at each step, agents with enough positive neighbors are recruited. The controller is feasible, not necessarily the fastest.';
+      ? 'Regular agents: the relay or doubling procedure of Proposition 5 runs on a spanning forest grown from the positive agents that have a positive neighbor (Theorem 5).'
+      : 'High confidence: at each step, agents with enough positive neighbors are recruited (Theorem 3). The controller is feasible, not necessarily the fastest.';
   if (run) recompute();
 }
 function randomSeeds(k) {
@@ -774,71 +866,143 @@ function randomPairs(k) {
   recompute();
 }
 
+// ------------------------------------------------------------------ cases of the paper (stored examples)
+function caseState(c) { const x = new Array(S.G.n).fill(-1); c.seeds.forEach(i => { x[i] = 1; }); return x; }
+function applyCase(i) {
+  const c = S.preset.cases[i];
+  S.caseIdx = i; S.show = 'tree'; setLam(c.lam, false); S.x0 = caseState(c); recompute();
+}
+// the stored case, as long as neither the opinions nor lambda have been changed
+function activeCase() {
+  if (S.caseIdx == null || !S.preset.cases) return null;
+  const c = S.preset.cases[S.caseIdx], x = caseState(c);
+  if (c.lam !== S.lam || x.some((v, i) => v !== S.x0[i])) { S.caseIdx = null; return null; }
+  return c;
+}
+function unpack(hex) {                                   // hex digit d holds links 4d .. 4d+3
+  const kept = [];
+  for (let d = 0; d < hex.length; d++) { const v = parseInt(hex[d], 16); for (let b = 0; b < 4; b++) if (v >> b & 1) kept.push(4 * d + b); }
+  return kept;
+}
+function renderCases() {
+  const box = $('cases'), cs = S.preset.cases;
+  box.hidden = !cs;
+  box.innerHTML = !cs ? '' : '<p class="hint">Cases of the numerical section, with their certified optimum:</p><div class="presets" role="group" aria-label="Cases of the paper">' +
+    cs.map((c, i) => `<button class="chip" type="button" data-case="${i}" aria-pressed="${i === S.caseIdx}">${c.label}</button>`).join('') + '</div>';
+}
+
 // ------------------------------------------------------------------ results
 function recompute() {
   stop();
   S.res = computeControl(S.G, S.x0, S.lam);
+  const pc = activeCase();
+  S.opt = null; S.exact = null;
+  if (pc) S.opt = { T: pc.T, steps: pc.opt.map(unpack), source: 'stored' };
+  else {
+    S.exact = exactSearch(S.G, S.x0, S.lam);
+    if (S.exact && S.exact.steps) S.opt = { T: S.exact.T, steps: S.exact.steps, source: 'search' };
+  }
+  if (S.opt) {
+    S.opt.states = simulate(S.G, S.x0, S.opt.steps, S.lam);
+    if (!allPositive(S.opt.states[S.opt.T])) S.opt = null;
+  }
+  if (!S.opt) S.show = 'tree'; else if (!S.res.feasible) S.show = 'opt';
   S.t = 0;
-  renderResult(); renderFilm(); renderFrame();
+  renderCases(); renderResult(); renderFilm(); renderFrame();
 }
-const T = () => (S.res.feasible ? S.res.T ?? 0 : 0);
+// the schedule on screen: the tree method, or an optimal schedule when one is known and selected
+function cur() {
+  if (S.show === 'opt' && S.opt) return { ok: true, T: S.opt.T, steps: S.opt.steps, states: S.opt.states, opt: true };
+  const r = S.res;
+  return r.feasible ? { ok: true, T: r.T ?? 0, steps: r.steps, states: r.states, opt: false } : { ok: false, T: 0 };
+}
+const T = () => cur().T;
 function problemAgents() {
-  const r = S.res; if (r.feasible) return null;
+  const r = S.res; if (r.feasible || cur().ok) return null;
   if (r.regime === 'high') return new Set(r.stuck || []);
   const c = r.check; if (!c) return null;
   if (c.why === 'isolated') return new Set(c.agents.filter(i => S.x0[i] === 1));
   if (c.why === 'nopos' && c.agents.length === S.G.n) return null;
   return new Set(c.agents);
 }
+function optimumText() {
+  if (S.opt) return `${plural(S.opt.T, 'step')}, ${S.opt.source === 'stored' ? 'certified by a constraint solver and stored with this case' : 'found by exhaustive search'}`;
+  if (S.exact && S.exact.T === Infinity) return 'no control sequence exists (exhaustive search)';
+  return 'not computed: the exhaustive search only runs on very small networks';
+}
+// scale from 0 to the upper bound: band between the two bounds, tree method above, optimum below
+function scaleSvg(lb, ub, tree, opt) {
+  const W = 280, a = 30, b = W - 34, hi = Math.max(ub, tree, 1), X = v => a + (b - a) * v / hi;
+  const mid = x => Math.max(46, Math.min(W - 46, x)).toFixed(1);
+  let s = `<svg class="scale" viewBox="0 0 ${W} 64" role="img" aria-label="Lower bound ${lb}, ${opt != null ? `optimum ${opt}, ` : ''}tree method ${tree}, upper bound ${ub} steps">`;
+  s += `<line class="ax" x1="${a}" y1="32" x2="${b}" y2="32"/>`;
+  s += `<rect class="band" x="${X(lb).toFixed(1)}" y="25" width="${Math.max(2, X(ub) - X(lb)).toFixed(1)}" height="14" rx="2"/>`;
+  s += `<text class="lab" x="${(X(lb) - 7).toFixed(1)}" y="36.5" text-anchor="end">${lb}</text><text class="lab" x="${(X(ub) + 7).toFixed(1)}" y="36.5">${ub}</text>`;
+  s += `<path class="mk tree" d="M${X(tree).toFixed(1)} 24 l-5 -8 h10z"/><text class="lab" x="${mid(X(tree))}" y="11" text-anchor="middle">tree method ${tree}</text>`;
+  if (opt != null) s += `<path class="mk opt" d="M${X(opt).toFixed(1)} 40 l-5 8 h10z"/><text class="lab" x="${mid(X(opt))}" y="60" text-anchor="middle">optimum ${opt}</text>`;
+  return s + '</svg>';
+}
 function renderResult() {
-  const r = S.res, box = $('result'), lb = r.lowerBound;
-  box.className = 'result ' + (r.feasible ? 'ok' : 'bad');
-  if (!r.feasible) {
-    const c = r.check || {}, whole = c.agents && c.agents.length === S.G.n;
+  const r = S.res, box = $('result'), lb = r.lowerBound, c = cur();
+  box.className = 'result ' + (c.ok ? 'ok' : 'bad');
+  if (!c.ok) {
+    const k = r.check || {}, whole = k.agents && k.agents.length === S.G.n;
     let head = 'Not controllable', msg = '';
     if (r.internalError) msg = 'The computed control did not reach consensus. Please report this network and initial state.';
     else if (r.regime === 'high') {
       if (r.isInt) { head = 'No controller found'; msg = `For an integer λ ≥ 2, the controllable states are not fully characterized. With this method, the highlighted agents could not be recruited: a negative agent needs ${r.kappa} positive neighbors (or ${Math.round(r.lam)} to become neutral first), and a neutral agent one.`; }
-      else msg = `With λ = ${r.lam}, a negative agent turns positive only if at least ${r.kappa} of its neighbors are positive, and a neutral agent if at least one is. The highlighted agents can never be reached. Add positive agents near them, or lower λ.`;
-    } else if (c.why === 'nopos') msg = `${whole ? 'No agent holds +1' : 'The highlighted part of the network has no agent holding +1'}, so no opinion can ever become positive (Theorem ${r.regime === 'low' ? 1 : 2}). Click an agent to make it positive.`;
-    else if (c.why === 'pair') msg = 'The highlighted pair of agents is cut off from the rest, and an isolated pair with opinions +1 and −1 can only swap them (Theorem 1).';
-    else if (c.why === 'single') msg = 'The highlighted agent has no neighbor and does not hold +1, so its opinion never changes.';
-    else if (c.why === 'isolated') msg = 'With λ = 1, a positive agent needs another positive agent within two links, or a neutral neighbor (Theorem 2). None of the highlighted positive agents has one. Make an agent next to one of them positive or neutral.';
+      else msg = `With λ = ${r.lam}, a negative agent turns positive only if at least ${r.kappa} of its neighbors are positive, and a neutral agent if at least one is. The highlighted agents can never be reached (Theorem 3). Add positive agents near them, or lower λ.`;
+    } else if (k.why === 'nopos') msg = `${whole ? 'No agent holds +1' : 'The highlighted part of the network has no agent holding +1'}, so no opinion can ever become positive (Theorem ${r.regime === 'low' ? 1 : 2}). Click an agent to make it positive.`;
+    else if (k.why === 'pair') msg = 'The highlighted pair of agents is cut off from the rest, and an isolated pair with opinions +1 and −1 can only swap them (Theorem 1).';
+    else if (k.why === 'single') msg = 'The highlighted agent has no neighbor and does not hold +1, so its opinion never changes.';
+    else if (k.why === 'isolated') msg = 'With λ = 1, a positive agent needs another positive agent within two links, or a neutral neighbor (Theorem 2). None of the highlighted positive agents has one. Make an agent next to one of them positive or neutral.';
+    if (S.exact && S.exact.T === Infinity) msg += ' An exhaustive search over all link removals confirms that consensus cannot be reached.';
     box.innerHTML = `<p class="headline">${head}</p><p>${msg}</p>`;
     return;
   }
-  const t = T(), m = S.G.edges.length;
+  const t = c.T, m = S.G.edges.length;
   if (t === 0) { box.innerHTML = '<p class="headline">Already at consensus</p><p>Every agent holds +1.</p>'; return; }
-  const removed = r.steps.reduce((a, K) => a + (m - K.length), 0) / (t * Math.max(1, m)) * 100;
-  let rows = `<dt>Lower bound</dt><dd>${plural(lb, 'step')}: the largest distance from an agent to the positive agents</dd>`;
-  if (r.regime === 'low') {
-    rows += `<dt>Forest</dt><dd>${plural(r.roots.length, 'tree')}, one per positive agent used as a root${r.dropped ? `; ${r.dropped} positive ${r.dropped === 1 ? 'agent was' : 'agents were'} not used as roots` : ''}</dd>`;
-  } else if (r.regime === 'one') {
-    const ph = r.phases, pre = r.preLen, kinds = ph.flatMap(p => p.kinds);
-    const nr = kinds.filter(k => k === 'relay').length, nd = kinds.length - nr;
-    if (pre) rows += `<dt>First phase</dt><dd>${plural(pre, 'step')} to create two adjacent positive agents</dd>`;
-    rows += `<dt>Forest</dt><dd>${plural(kinds.length, 'tree')} grown from pairs of adjacent positive agents (${[nr ? `${nr} relay` : '', nd ? `${nd} doubling` : ''].filter(Boolean).join(', ')})</dd>`;
-  } else {
-    rows += `<dt>Recruiting</dt><dd>a negative agent needs ${r.kappa} positive neighbors${r.isInt ? ` (or ${Math.round(r.lam)} to become neutral first)` : ''}; a neutral agent needs one</dd>`;
+  const removed = c.steps.reduce((a, K) => a + (m - K.length), 0) / (t * Math.max(1, m)) * 100;
+  const ub = r.feasible && r.upperBound != null && isFinite(r.upperBound) ? r.upperBound : null;
+  let rows = `<dt>Lower bound</dt><dd>${plural(lb, 'step')} (Proposition 1): the largest distance from an agent to the positive agents</dd>`;
+  rows += `<dt>Optimum</dt><dd>${optimumText()}</dd>`;
+  if (r.feasible) {
+    let how = '';
+    if (r.regime === 'low') {
+      how = `${plural(r.roots.length, 'tree')}, one per positive agent used as a root${r.dropped ? `; ${r.dropped} positive ${r.dropped === 1 ? 'agent was' : 'agents were'} not used as roots` : ''}`;
+    } else if (r.regime === 'one') {
+      const ph = r.phases, pre = r.preLen, kinds = ph.flatMap(p => p.kinds), roots = ph.reduce((s, p) => s + p.roots, 0);
+      const nr = kinds.filter(k => k === 'relay').length, nd = kinds.length - nr;
+      how = `${pre ? `${plural(pre, 'step')} to create two adjacent positive agents, then ` : ''}a forest grown from ${plural(roots, 'positive agent')} in ${plural(kinds.length, 'group')} (${[nr ? `${nr} relay` : '', nd ? `${nd} doubling` : ''].filter(Boolean).join(', ')})`;
+    } else {
+      how = `a negative agent needs ${r.kappa} positive neighbors${r.isInt ? ` (or ${Math.round(r.lam)} to become neutral first)` : ''}; a neutral agent needs one`;
+    }
+    rows += `<dt>${r.regime === 'high' ? 'Recruiting' : 'Tree method'}</dt><dd>${plural(r.T, 'step')}: ${how}</dd>`;
   }
-  rows += `<dt>Links removed</dt><dd>${removed.toFixed(0)}% per step on average</dd>`;
-  box.innerHTML = `<p class="headline">Consensus in ${plural(t, 'step')}</p><dl>${rows}</dl>` +
-    (r.regime === 'high' ? '<p>This controller is feasible, but not necessarily the fastest one.</p>' : '');
+  if (ub != null) rows += `<dt>Upper bound</dt><dd>${plural(ub, 'step')} (${r.regime === 'low' ? 'Theorem 4: the lower bound plus four' : `Theorem 5: five times the largest distance to the positive agents that have a positive neighbor${r.preLen ? ', after the first phase' : ''}`})</dd>`;
+  rows += `<dt>Links removed</dt><dd>${removed.toFixed(0)}% per step on average${S.opt && r.feasible ? ', in the schedule shown' : ''}</dd>`;
+  const toggle = S.opt && r.feasible
+    ? `<div class="presets" role="group" aria-label="Schedule shown"><button class="chip" type="button" data-show="tree" aria-pressed="${!c.opt}">Show the ${r.regime === 'high' ? 'recruiting' : 'tree'} method</button><button class="chip" type="button" data-show="opt" aria-pressed="${c.opt}">Show an optimal schedule</button></div>` : '';
+  const which = c.opt ? (r.feasible ? 'with an optimal schedule' : 'with a schedule found by exhaustive search') : (S.opt ? `with the ${r.regime === 'high' ? 'recruiting' : 'tree'} method` : '');
+  box.innerHTML = `<p class="headline">Consensus in ${plural(t, 'step')}</p>` + (which ? `<p class="which">${which}</p>` : '') + toggle +
+    (ub != null ? scaleSvg(lb, ub, r.T, S.opt ? S.opt.T : null) : '') + `<dl>${rows}</dl>` +
+    (r.regime === 'high' && r.feasible ? '<p>The recruiting controller is feasible, but not necessarily the fastest one.</p>' : '');
 }
 function phaseText(t) {
   const r = S.res;
-  if (r.regime === 'low') return 'Spanning-forest schedule: sacrifices and restores (Theorem 3).';
-  if (r.regime === 'one') return t < r.preLen ? 'Creating two adjacent positive agents (Theorem 2).' : 'Relay and doubling procedures on the spanning forest (Theorem 4).';
+  if (cur().opt) return S.opt.source === 'stored' ? 'Optimal schedule computed with a constraint solver.' : 'Optimal schedule found by exhaustive search.';
+  if (r.regime === 'low') return 'Spanning-forest schedule: sacrifices and restores (Proposition 3).';
+  if (r.regime === 'one') return t < r.preLen ? 'Creating two adjacent positive agents (Theorem 2).' : 'Relay and doubling procedures on the spanning forest (Proposition 5).';
   return 'Agents with enough positive neighbors are recruited.';
 }
 function renderFrame() {
-  const r = S.res, tt = T(), t = S.t, m = S.G.edges.length;
-  const x = r.feasible ? r.states[t] : S.x0;
-  const kept = r.feasible && t < tt ? new Set(r.steps[t]) : null;
+  const c = cur(), tt = c.T, t = S.t, m = S.G.edges.length;
+  const x = c.ok ? c.states[t] : S.x0;
+  const kept = c.ok && t < tt ? new Set(c.steps[t]) : null;
   $('view').innerHTML = svgMarkup(x, kept, t === 0 ? problemAgents() : null, false);
   $('clock').innerHTML = `t = ${t}${tt ? ` <span class="of">of ${tt}</span>` : ''}`;
   let cap;
-  if (!r.feasible) cap = 'Initial opinions. No control can reach consensus from here with this method.';
+  if (!c.ok) cap = 'Initial opinions. No control can reach consensus from here with this method.';
   else if (tt === 0) cap = 'Every agent already holds +1.';
   else if (t < tt) cap = `Step ${t} → ${t + 1}: ${kept.size} of ${plural(m, 'link')} kept, ${m - kept.size} removed. ${phaseText(t)}`;
   else cap = `Consensus on +1 at t = ${tt}.`;
@@ -849,16 +1013,17 @@ function renderFrame() {
   document.querySelectorAll('.frame').forEach(f => f.setAttribute('aria-current', String(+f.dataset.t === t)));
 }
 function renderFilm() {
-  const r = S.res, film = $('film'), tt = T(), m = S.G.edges.length;
-  if (!r.feasible) { film.innerHTML = '<p class="empty">No frames: the current initial state cannot be steered to consensus with this method.</p>'; return; }
+  const c = cur(), film = $('film'), tt = c.T, m = S.G.edges.length;
+  if (!c.ok) { film.innerHTML = '<p class="empty">No frames: the current initial state cannot be steered to consensus with this method.</p>'; return; }
   const cap = 240, frames = [];
   for (let t = 0; t <= Math.min(tt, cap); t++) {
-    const kept = t < tt ? new Set(r.steps[t]) : null;
+    const kept = t < tt ? new Set(c.steps[t]) : null;
     const right = t < tt ? `${kept.size}/${m} kept` : 'consensus';
-    frames.push(`<button class="frame" type="button" data-t="${t}" aria-label="Open step ${t}">${svgMarkup(r.states[t], kept, null, true)}<span class="t"><span>t = ${t}</span><span>${right}</span></span></button>`);
+    frames.push(`<button class="frame" type="button" data-t="${t}" aria-label="Open step ${t}">${svgMarkup(c.states[t], kept, null, true)}<span class="t"><span>t = ${t}</span><span>${right}</span></span></button>`);
   }
   film.innerHTML = frames.join('') + (tt > cap ? `<p class="empty">Showing the first ${cap + 1} of ${tt + 1} frames.</p>` : '');
 }
+function showSchedule(which) { stop(); S.show = which; S.t = 0; renderResult(); renderFilm(); renderFrame(); }
 function go(t) { S.t = Math.max(0, Math.min(T(), t)); renderFrame(); }
 function stop() { if (S.timer) { clearInterval(S.timer); S.timer = null; } $('play').textContent = '▶'; $('play').setAttribute('aria-label', 'Play'); }
 function play() {
@@ -871,7 +1036,13 @@ function play() {
 // ------------------------------------------------------------------ wiring
 function init() {
   const sel = $('preset');
-  PRESETS.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sel.appendChild(o); });
+  const groups = [['Networks', PRESETS.filter(p => !p.paper)], ['Examples of the paper (40 agents)', PRESETS.filter(p => p.paper)]];
+  for (const [label, list] of groups) {
+    if (!list.length) continue;
+    const og = document.createElement('optgroup'); og.label = label;
+    list.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; og.appendChild(o); });
+    sel.appendChild(og);
+  }
   sel.addEventListener('change', () => selectPreset(sel.value, false));
   $('regen').addEventListener('click', () => { S.seed++; build(true); });
   $('allneg').addEventListener('click', () => { S.x0 = new Array(S.G.n).fill(-1); recompute(); });
@@ -879,7 +1050,9 @@ function init() {
   $('randpairs').addEventListener('click', () => randomPairs(Math.max(1, Math.round(+$('kpairs').value || 1))));
   $('lam').addEventListener('input', e => setLam(e.target.value));
   $('lamnum').addEventListener('change', e => setLam(e.target.value));
-  document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => setLam(c.dataset.lam)));
+  document.querySelectorAll('.chip[data-lam]').forEach(c => c.addEventListener('click', () => setLam(c.dataset.lam)));
+  $('cases').addEventListener('click', e => { const b = e.target.closest('[data-case]'); if (b) applyCase(+b.dataset.case); });
+  $('result').addEventListener('click', e => { const b = e.target.closest('[data-show]'); if (b) showSchedule(b.dataset.show); });
   const cycle = i => { S.x0[i] = S.x0[i] === -1 ? 1 : S.x0[i] === 1 ? 0 : -1; recompute(); };
   $('view').addEventListener('click', e => { const a = e.target.closest('[data-i]'); if (a) cycle(+a.dataset.i); });
   $('view').addEventListener('keydown', e => { const a = e.target.closest('[data-i]'); if (a && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); cycle(+a.dataset.i); } });
