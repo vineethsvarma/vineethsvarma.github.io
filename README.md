@@ -33,6 +33,13 @@ curl -s "https://api.archives-ouvertes.fr/search/?q=authIdHal_s:vs-varma&rows=10
 2. Add a screenshot (about 960×600) to `assets/img/`.
 3. Copy one of the `<article class="card sim-card">` blocks in `simulators.html` and adapt it.
 
+## Proof figures
+
+`simulators/proof-figures/` draws Lean proofs in the browser. `ProofGraph.lean` and `notation.json` are
+downloads for visitors: they turn a proof into the data that the page reads. `proof-examples.js` holds
+the data of the five examples from GameTheoryLib. `graphviz.js` ([viz-js](https://github.com/mdaines/viz-js) 3.32.0,
+MIT) places the boxes, and `mathjax-tex.js` ([MathJax](https://www.mathjax.org) 3.2.1, Apache 2.0) sets the equations.
+
 ## Files that must stay
 
 - `google10eb3d4e827587c8.html`: Google Search Console verification. **Do not delete or edit it**: Google re-checks it periodically, and removing it loses the verification.
